@@ -31,7 +31,7 @@ Character voices need a speech model as well: [docs/voices.md](docs/voices.md).
 ~/cutaway/                        the root: your work
   voices/                         voices any project can use
   projects/PROJECT/
-    project.yaml  voices/  shots/  art/  fonts/
+    project.yaml  voices/  shots/  art/  fonts/  styles/  templates/
     scenes/SCENE/
       scene.yaml  shots/  lines/
       render/                     the finished film
@@ -53,12 +53,13 @@ $EDITOR ~/cutaway/projects/kumocrew/scenes/kc0002/scene.yaml
 cutaway board kc0002              # every cut on one sheet
 cutaway speak kc0002              # generate the lines
 cutaway render kc0002 --draft     # half size, quickly
-cutaway render kc0002             # render/kc0002.mp4, .srt and a transcript
+cutaway render kc0002             # render/kc0002.mp4, with captions and a transcript
 ```
 
 ## Documentation
 
 - [docs/scenes.md](docs/scenes.md): project.yaml and scene.yaml, in full
+- [docs/cards.md](docs/cards.md): title cards, their styles, and making your own
 - [docs/voices.md](docs/voices.md): setting up and using character voices
 - [docs/usage.md](docs/usage.md): the commands, the folders and the config
 - [docs/todo.md](docs/todo.md)

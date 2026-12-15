@@ -1,0 +1,16 @@
+about: Lines of small text on black, with a logo above them.
+vars:
+  text: []                       # a list, one entry to a line
+  logo:                          # a picture file
+  logo_width: 11.5
+  logo_y: 33
+  text_y: 56
+  color: '#e6e6e6'
+  ground: '#000000'
+  font: credits
+  size: 34
+fade: [0.5, 0.6]
+layers:
+  - {fill: $ground}
+  - {art: $logo, width: $logo_width, at: [50, $logo_y]}
+  - {text: $text, at: [50, $text_y], size: $size, leading: 1.42, font: $font, color: $color, shadow: false}

@@ -1,0 +1,13 @@
+about: Lines typed on an old screen.
+vars:
+  text: ['{name}', '', 'EPISODE {number}', '{title}']
+  color: '#7dffb0'
+  ground: '#06110c'
+  size: 72
+  speed: 22                      # letters a second
+  scan: 1
+fade: [0.15, 0.3]
+layers:
+  - {fill: $ground}
+  - {text: $text, at: [10, 48], align: left, size: $size, leading: 1.35, font: mono, case: upper, color: $color, start: 0.4, type: $speed, width: 80}
+  - {scan: $scan}

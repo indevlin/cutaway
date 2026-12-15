@@ -309,13 +309,25 @@ def neon():
     return reverb(band(buzz, 100, 5000) * gate * 0.5 + x, 0.9, 0.25) * 0.10
 
 
+def fizzle():
+    '''A tube going out: a crackle, a last hum and a tick.'''
+    rnd, sec = rng('fizzle'), 1.1
+    u = t(sec)
+    gate = np.interp(u, [0, 0.02, 0.09, 0.1, 0.2, 0.21, 0.36, 0.37, 0.43, 0.5, 0.56, 0.7, sec], [0.5, 0.05, 0.05, 0.6, 0.6, 0.02, 0.02, 0.45, 0.1, 0.3, 0, 0, 0])
+    x = band(np.tanh(3 * np.sin(2 * np.pi * 120 * u)), 100, 5000) * gate * 0.5
+    for at, gain in ((0.0, 0.8), (0.1, 0.4), (0.2, 0.6), (0.37, 0.4), (0.56, 1.0)):
+        n, i = int(0.02 * SR), int(at * SR)
+        x[i : i + n] += band(rnd.normal(size=n), 2200, 10000) * fall(0.02, 220)[:n] * gain
+    return reverb(x, 0.9, 0.25) * 0.10
+
+
 def note():
     return reverb(bell(587.3, 2.2), 1.8, 0.5) * 0.05
 
 
 SOUNDS: dict[str, Callable[[], np.ndarray]] = {
     f.__name__: f
-    for f in (glass, beep, chime, tannoy, heartbeat, heartbeats, ringing, cloth, scrape, thump, snap, whoosh, swell, riser, boom, alarm, sleighbells, sting, note, neon)
+    for f in (glass, beep, chime, tannoy, heartbeat, heartbeats, ringing, cloth, scrape, thump, snap, whoosh, swell, riser, boom, alarm, sleighbells, sting, note, neon, fizzle)
 }
 
 

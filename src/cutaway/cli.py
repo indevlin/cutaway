@@ -10,14 +10,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, config, picker, voices
+from . import NAME, SLUG, __version__, cardshop, config, picker, styles, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
-from .model import Scene, SceneError, load, pictures, read_yaml, voice_folder
+from .model import Scene, SceneError, frozen_note, load, pictures, read_yaml, voice_folder
 from .picture import EFFECTS
 from .render import prepare, render, still, storyboard
 from .sound import ROOMS, SOUNDS, find
+from .styles import StyleError
 from .voices import Voice, VoiceError
 
 TTY = sys.stdout.isatty()
@@ -101,44 +102,46 @@ def planned(ep: Scene, a) -> Timeline:
 
 PROJECT = '''\
 name: {name}
+subtitle: ''
 captions: burn              # burn | file | none; file writes only the .srt
 
-fonts:                      # from this folder
-  captions: fonts/captions.ttf
-  titles: fonts/titles.ttf
-  credits: fonts/credits.ttf
+palette:                    # names for colours, to use in any card
+  main: '#ffc45c'
+  paper: '#f2f2ee'
 
 cast:
   host: {{name: Host, color: '#8fe08a'}}
 
+# {slug} card styles lists the looks, and {slug} card sheet draws them all.
 cards:
-  sign:
-    lines:
-      - {{text: '{{name}}'}}
-  title:
-    text: '{{title}}'
-  credit:
-    text: []
+  series:
+    style: neon
+    for: 5
+    sounds: [{{name: neon, at: 0.4}}]
+    color: main
+  scene:
+    style: plain
+    for: 4
+    color: paper
+    accent: main
 
 # These go round every scene.
-opening:
-  - {{name: opening-sign, card: sign, for: 4, room: none, sounds: [{{name: neon, at: 0.5}}]}}
-  - {{name: opening-title, card: title, for: 4, room: none}}
+opening: [series, scene]
 closing: []
 '''
 
 SCENE = '''\
-title: {title}
-number: {number}
+title: A scene
+number: 1
 
+# {slug} frame SCENE opens a page for making these from the pictures in shots/
 views: {{}}
-  # {slug} frame {id} opens a page for making these from the pictures in shots/
 
 parts:
   - name: first
     card: black
     for: 2
-'''
+'''.format(slug=SLUG)
 
 VOICE = '''\
 description: >-
@@ -164,17 +167,118 @@ def cmd_new(a) -> int:
     if (folder / 'scene.yaml').exists():
         fail(f'{folder} is already there')
         return 1
+    if a.like and a.template:
+        fail('give --like or --template, not both')
+        return 2
+    for given, place in ((a.like, 'scenes'), (a.template, 'templates')):
+        if given and not (project / place / given / 'scene.yaml').is_file():
+            raise SceneError(f'{project / place / given} has no scene.yaml')
     if not (project / 'project.yaml').exists():
-        for part in ('voices/host', 'shots', 'art', 'fonts', 'scenes'):
+        for part in ('voices/host', 'shots', 'art', 'fonts', 'styles', 'templates/default', 'scenes'):
             (project / part).mkdir(parents=True, exist_ok=True)
-        (project / 'project.yaml').write_text(PROJECT.format(name=project.name), encoding='utf-8')
+        (project / 'project.yaml').write_text(PROJECT.format(name=json.dumps(project.name), slug=SLUG), encoding='utf-8')
+        (project / 'templates' / 'default' / 'scene.yaml').write_text(SCENE, encoding='utf-8')
         (project / 'voices' / 'host' / 'voice.yaml').write_text(VOICE, encoding='utf-8')
-        ok(f'new project {project}; put three fonts in {project / "fonts"}')
+        ok(f'new project {project}')
     number = a.number or 1 + max([int(read_yaml(p).get('number', 0)) for p in project.glob('scenes/*/scene.yaml')], default=0)
-    (folder / 'shots').mkdir(parents=True, exist_ok=True)
-    (folder / 'scene.yaml').write_text(SCENE.format(title=json.dumps(a.title, ensure_ascii=False), number=number, id=name, slug=SLUG), encoding='utf-8')
-    ok(f'new scene {folder}; its pictures go in {folder / "shots"}')
+    if a.like:
+        source = project / 'scenes' / a.like
+    else:
+        source = cardshop.template(project, a.template or 'default')
+        if not (source / 'scene.yaml').is_file() and not a.template:
+            source = None
+    cardshop.start(folder, a.title, number, source, SCENE)
+    ok(f'new scene {folder}' + (f' from {source.parent.name}/{source.name}' if source else '') + f'; its pictures go in {folder / "shots"}')
     return 0
+
+
+def cmd_template(a) -> int:
+    project = project_folder(a.project)
+    if a.action == 'list':
+        for p in sorted(project.glob('templates/*/scene.yaml')):
+            extra = sorted(q.name for q in p.parent.iterdir() if q.name != 'scene.yaml')
+            print(f'{p.parent.name:16} ' + (', '.join(extra) and 'with ' + ', '.join(extra)))
+        return 0
+    if not a.scene:
+        fail('template save needs a scene')
+        return 2
+    out = cardshop.save_template(project, project / 'scenes' / a.scene if not spelled_out(a.scene) else located(a.scene), a.name)
+    ok(f'wrote {out}' + (f'; {SLUG} new uses it' if a.name == 'default' else f'; use it with {SLUG} new SCENE TITLE --template {a.name}'))
+    return 0
+
+
+def cmd_card(a) -> int:
+    import cv2
+
+    if a.action == 'copy' and a.shared:
+        ok(f'wrote {cardshop.copy_style(None, *pair(a, "STYLE NEW"))}')
+        return 0
+    project = project_folder(a.project)
+    scene = located(a.scene) if a.scene else None
+    if scene and scene.resolve().parent.parent != project.resolve():
+        raise SceneError(f'{a.scene} is not in {project.name}')
+    if a.action == 'list':
+        settings = read_yaml(project / 'project.yaml')
+        around = {str(x if isinstance(x, str) else x.get('card')): k for k in ('opening', 'closing') for x in settings.get(k) or []}
+        old = cardshop.stale(project)
+        for name, spec in (settings.get('cards') or {}).items():
+            state = 'frozen, but changed since' if name in old else 'frozen' if frozen_note(project, name) else ''
+            print(f'{name:12} {str((spec or {}).get("style", "no style")):12} {float((spec or {}).get("for", 4)):4.1f} s   {around.get(name, ""):8} {state}'.rstrip())
+        for p in sorted(project.glob('scenes/*/scene.yaml')):
+            own = read_yaml(p).get('cards') or {}
+            if own:
+                print(c('2', f'{p.parent.name} has its own: {", ".join(map(str, own))}'))
+    elif a.action == 'styles':
+        found = styles.available(project)
+        if a.names:
+            if a.names[0] not in found:
+                raise SceneError(f'no card style called {a.names[0]!r}')
+            print(c('2', str(found[a.names[0]])))
+            print(found[a.names[0]].read_text(encoding='utf-8'), end='')
+            return 0
+        for name, path in sorted(found.items()):
+            where = '' if path.parent == styles.BUILT_IN else f'  ({path.parent})'
+            print(f'{name:12} {styles.read(name, project).get("about", "")}{where}')
+    elif a.action == 'sheet':
+        path = cardshop.sheet(project, config.cache() / project.name / 'cards' / 'styles.jpg')
+        ok(f'wrote {path}')
+        if not a.no_open:
+            show(path)
+    elif a.action == 'add':
+        name, style = pair(a, 'NAME STYLE')
+        cardshop.add(project, name, style)
+        ok(f'added {name} to {project / "project.yaml"}; put it in opening, closing or a scene to use it')
+    elif a.action == 'copy':
+        ok(f'wrote {cardshop.copy_style(project, *pair(a, "STYLE NEW"))}')
+    elif not a.names:
+        fail(f'card {a.action} needs a card')
+        return 2
+    elif a.action == 'show':
+        out = Path(a.out) if a.out else config.cache() / project.name / 'cards' / f'{a.names[0]}.png'
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if not cv2.imwrite(str(out), cardshop.still(cardshop.card_scene(project, a.names[0], scene), a.at)):
+            raise SceneError(f'cannot write {out}')
+        ok(f'wrote {out}')
+        if not a.out and not a.no_open:
+            show(out)
+    elif a.action == 'play':
+        ep = cardshop.card_scene(project, a.names[0], scene)
+        out = config.cache() / project.name / 'cards' / f'{a.names[0]}.mp4'
+        ok(f'wrote {render(ep, timeline(ep), out, draft=True)}')
+        if not a.no_open:
+            show(out)
+    elif a.action == 'freeze':
+        cardshop.thaw(project, a.names[0])
+        ok(f'every scene now uses {cardshop.freeze(project, a.names[0])}')
+    elif a.action == 'thaw':
+        ok(f'{a.names[0]} is drawn from project.yaml again' if cardshop.thaw(project, a.names[0]) else f'{a.names[0]} was not frozen')
+    return 0
+
+
+def pair(a, what: str) -> tuple[str, str]:
+    if len(a.names) != 2:
+        raise SceneError(f'card {a.action} takes {what}')
+    return a.names[0], a.names[1]
 
 
 def cmd_frame(a) -> int:
@@ -222,6 +326,8 @@ def cmd_check(a) -> int:
             still(ep, tl, at, scale=0.125)
         except SceneError as exc:
             problems.append(str(exc))
+    for name in cardshop.stale(ep.project_dir):
+        problems.append(f'the {name} card has changed since it was frozen: {SLUG} card freeze {name}, or {SLUG} card thaw {name}')
     todo, silent = voices.missing(ep)
     if todo:
         problems.append(f'{len(todo)} line(s) to generate: {SLUG} speak {a.scene}')
@@ -456,6 +562,22 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('scene', help='SCENE in this project, or PROJECT/SCENE; a new project is made too')
     p.add_argument('title')
     p.add_argument('--number', type=int)
+    p.add_argument('--template', default='', metavar='NAME', help='start from templates/NAME instead of templates/default')
+    p.add_argument('--like', default='', metavar='SCENE', help='start from another scene, without its pictures, speech and film')
+    p = add('template', cmd_template, 'what new scenes start from', False)
+    p.add_argument('action', choices=['list', 'save'])
+    p.add_argument('scene', nargs='?', help='save: the scene to keep as a template')
+    p.add_argument('name', nargs='?', default='default')
+    p.add_argument('--project', default='')
+    p = add('card', cmd_card, 'title cards: their styles, and how they look', False)
+    p.add_argument('action', nargs='?', default='list', choices=['list', 'styles', 'sheet', 'show', 'play', 'add', 'copy', 'freeze', 'thaw'])
+    p.add_argument('names', nargs='*', help='show, play, freeze, thaw: CARD; add: CARD STYLE; copy: STYLE NEW')
+    p.add_argument('--scene', default='', help='show, play: with the title, number and cards of this scene')
+    p.add_argument('--at', type=float, help='show: seconds into the card')
+    p.add_argument('--out', help='show: write the picture here')
+    p.add_argument('--project', default='', help='a project other than the one you are in')
+    p.add_argument('--shared', action='store_true', help="copy: to the root's styles/, for every project")
+    p.add_argument('--no-open', action='store_true')
     p = add('frame', cmd_frame, 'open a page for framing shots by eye', False)
     p.add_argument('where', help='a scene folder, or a folder of pictures')
     p.add_argument('--out')
@@ -516,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         sys.stderr.close()
         return 0
-    except (SceneError, VoiceError, ConfigError, OSError, subprocess.CalledProcessError) as exc:
+    except (SceneError, StyleError, VoiceError, ConfigError, OSError, subprocess.CalledProcessError) as exc:
         fail(str(exc))
         return 1
     except KeyboardInterrupt:

@@ -51,7 +51,7 @@ def studio(tmp_path, font, monkeypatch):
         (root / 'project.yaml').write_text(
             f'name: The show\nsize: [320, 180]\nfps: 10\nfonts: {{captions: {font}}}\n'
             "cast:\n  ada: {name: Ada, color: '#f2a6ff'}\n  bob: {name: Bob, face: hidden}\n"
-            + (project if 'cards:' in project else 'cards: {credit: {text: ["Made by {title}"]}}\n' + project), encoding='utf-8')
+            + (project if 'cards:' in project else 'cards: {title: {style: plain, for: 1}, credit: {style: credits, text: ["Made by {title}"]}}\n' + project), encoding='utf-8')
         (ep1 / 'scene.yaml').write_text(
             'title: Test\nnumber: 3\nviews:\n  wide: {shot: wide, who: [ada, bob]}\n  ada: {shot: ada, who: ada, zoom: 1.5}\n'
             '  ada2: {shot: ada_shot, who: ada, zoom: 2}\n  bob: {shot: bob, who: bob, zoom: 1.5}\n  table: {shot: wide, focus: [50, 90], zoom: 3}\n'

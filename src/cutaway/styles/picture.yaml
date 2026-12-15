@@ -1,0 +1,8 @@
+about: A finished card of your own, from any drawing program.
+vars:
+  art:                           # a picture file, the shape of the frame
+  ground: '#000000'
+fade: [0.35, 0.5]
+layers:
+  - {fill: $ground}
+  - {art: $art, width: 100, at: [50, 50]}

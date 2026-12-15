@@ -1,4 +1,4 @@
-'''The ``sign`` card: words in lit glass tube, fixed to a picture of a wall.'''
+'''Words in lit glass tube, fixed to a picture of a wall.'''
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ STRIKE = [(0.0, 0.0), (0.02, 0.8), (0.07, 0.8), (0.08, 0.05), (0.2, 0.05), (0.21
 #: The same for a tube that is giving up, repeated every FAULT seconds.
 FAULT = 2.7
 SAG = [(0.0, 1.0), (1.1, 1.0), (1.12, 0.12), (1.2, 0.12), (1.21, 0.9), (1.3, 0.9), (1.31, 0.08), (1.75, 0.08), (1.77, 0.6), (1.83, 0.2), (1.95, 1.0), (2.7, 1.0)]
+#: A tube going out for good.
+DEATH = [(0.0, 1.0), (0.02, 0.15), (0.09, 0.15), (0.1, 0.95), (0.2, 0.9), (0.21, 0.08), (0.36, 0.08), (0.37, 0.65), (0.43, 0.2), (0.5, 0.45), (0.56, 0.05), (0.7, 0.0)]
 MARGIN = 1.08  # the wall is drawn this much larger than the frame, for the camera to move in
 
 
@@ -26,6 +28,7 @@ class Tube:
     glow: np.ndarray  # what they add to the dark wall, at full brightness
     on: float
     faulty: bool
+    dies: float = math.inf
 
 
 def along(points, t: float) -> float:
@@ -38,6 +41,8 @@ def brightness(tube: Tube, s: float) -> float:
     k = along(STRIKE, s - tube.on)
     if tube.faulty and s > tube.on + 0.6:
         k *= along(SAG, (s - tube.on - 0.6) % FAULT)
+    if s > tube.dies:
+        k *= along(DEATH, s - tube.dies)
     return k * (1 + 0.025 * math.sin(s * 47))
 
 
@@ -45,7 +50,7 @@ def bgr(colour: str) -> np.ndarray:
     try:
         return np.array([int(colour[i : i + 2], 16) for i in (5, 3, 1)], np.float32) / 255
     except ValueError:
-        raise SceneError(f'cards.sign: {colour!r} is not a colour like #ff5a3c') from None
+        raise SceneError(f'{colour!r} is not a colour like #ff5a3c, or a name in the palette') from None
 
 
 def wide(x: np.ndarray, r: float, step: int) -> np.ndarray:
@@ -55,22 +60,23 @@ def wide(x: np.ndarray, r: float, step: int) -> np.ndarray:
 
 
 class Sign:
-    def __init__(self, wall: np.ndarray, spec: dict, font: str, words: dict, k: float):
+    def __init__(self, wall: np.ndarray, dark_level: float, lines: list[dict], font: str, k: float):
         '''``wall`` is a picture MARGIN times the frame; ``k`` is output pixels for each one at 1080p.'''
         self.tubes: list[Tube] = []
         h, w = wall.shape[:2]
-        dark = wall.astype(np.float32) * float(spec.get('dark', 0.16))
-        lines = spec.get('lines') or [{'text': '{name}'}]
+        dark = wall.astype(np.float32) * dark_level
         for n, line in enumerate(lines):
-            extra = set(line) - {'text', 'color', 'size', 'y', 'lit', 'faulty', 'space'}
+            extra = set(line) - {'text', 'color', 'size', 'y', 'lit', 'faulty', 'fails', 'fails_at', 'space'}
             if extra:
-                raise SceneError(f'cards.sign line {n + 1}: unknown {", ".join(sorted(map(str, extra)))}')
-            text = str(line.get('text', '')).format(**words).strip()
+                raise SceneError(f'neon line {n + 1}: unknown {", ".join(sorted(map(str, extra)))}')
+            text = str(line.get('text', '')).strip()
             if not text:
                 continue
-            colour, on = bgr(str(line.get('color', '#ff5a3c'))), float(line.get('lit', 0.5 + 0.9 * n))
-            bad = str(line.get('faulty') or '').split()
-            for word, faulty in self.lay(text, bad, font, float(line.get('size', 190)) * k * MARGIN, float(line.get('space', 0.06))):
+            colour, on = line['color'], float(line.get('lit', 0.5 + 0.9 * n))
+            bad, dying = (str(line.get(key) or '').upper().split() for key in ('faulty', 'fails'))
+            size, space = float(line.get('size', 190)) * k * MARGIN, float(line.get('space', 0.06))
+            size *= min(1.0, w * 0.9 / self.lay(text, font, size, space)[0][0][2])
+            for word, name in self.lay(text, font, size, space):
                 canvas = np.zeros((h, w), np.uint8)
                 y = h * float(line.get('y', 42 + 22 * n)) / 100
                 word_art, x, total = word
@@ -79,11 +85,13 @@ class Sign:
                 piece = word_art[b - y0 : b - y0 + h - b, a - x0 : a - x0 + w - a]
                 canvas[b : b + piece.shape[0], a : a + piece.shape[1]] = piece
                 dark = self.glass(dark, canvas, k)
-                self.tubes.append(Tube(self.light(wall, canvas, colour, k), on, faulty))
+                name = name.upper()
+                dies = max(on + 0.6, float(line.get('fails_at', 3))) if name in dying else math.inf
+                self.tubes.append(Tube(self.light(wall, canvas, colour, k), on, name in bad, dies))
         self.dark = dark.clip(0, 255).astype(np.uint8)
 
     @staticmethod
-    def lay(text: str, bad: list[str], font: str, size: float, space: float):
+    def lay(text: str, font: str, size: float, space: float):
         '''Each word's mask and place in its line; neighbours that light alike stay separate.'''
         f = ImageFont.truetype(font, max(8, round(size)))
         gap = size * space
@@ -99,7 +107,7 @@ class Sign:
             out.append((np.array(im), at - pad, word))
             at += length + size * 0.42
         total = at - size * 0.42
-        return [((art, x, total), word in bad) for art, x, word in out]
+        return [((art, x, total), word) for art, x, word in out]
 
     @staticmethod
     def glass(wall: np.ndarray, mask: np.ndarray, k: float) -> np.ndarray:
@@ -129,7 +137,12 @@ class Sign:
             k = brightness(tube, s)
             if k > 0.004:
                 im = cv2.scaleAdd(tube.glow, k, im) if k == 1 else cv2.addWeighted(tube.glow, k, im, 1, 0)
-        h, w = im.shape[:2]
-        z = size[0] / w * (1 + (MARGIN - 1) * 0.9 * s / max(length, 0.1))
-        m = np.float32([[z, 0, size[0] / 2 - z * w / 2], [0, z, size[1] / 2 - z * h / 2]])
-        return cv2.warpAffine(im, m, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return push(im, s, length, size)
+
+
+def push(im: np.ndarray, s: float, length: float, size: tuple[int, int]) -> np.ndarray:
+    '''A slow move in on a picture MARGIN larger than the frame.'''
+    h, w = im.shape[:2]
+    z = size[0] / w * (1 + (MARGIN - 1) * 0.9 * s / max(length, 0.1))
+    m = np.float32([[z, 0, size[0] / 2 - z * w / 2], [0, z, size[1] / 2 - z * h / 2]])
+    return cv2.warpAffine(im, m, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)

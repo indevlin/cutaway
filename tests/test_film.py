@@ -29,7 +29,7 @@ FILM = '''  - {name: black, card: black, for: 0.5, sounds: [chime]}
       - bob: Hello.
       - ada: Goodbye then.
   - {name: title, card: title, for: 1, room: none, sounds: [sting]}
-  - {name: credit, card: text, for: 1}
+  - {name: credit, card: credit, for: 1}
 '''.replace('into:', 'in:')
 
 
@@ -46,7 +46,7 @@ def test_a_whole_film(studio, tmp_path):
     assert (info['video']['width'], info['video']['height']) == (320, 180)
     assert int(info['video']['nb_frames']) == round(tl.end * 10)
     assert abs(float(info['audio']['duration']) - tl.end) < 0.1
-    assert 'Goodbye then.' in out.with_suffix('.srt').read_text() and '**Bob:** Hello.' in out.with_suffix('.transcript.md').read_text()
+    assert 'Goodbye then.' in (out.parent / 'captions' / 'ep1.srt').read_text() and '**Bob:** Hello.' in out.with_suffix('.transcript.md').read_text()
 
     said = []
     render(ep, tl, out, log=said.append, workers=1)
@@ -195,19 +195,32 @@ def test_voice_filters(tmp_path):
         sound.speech(wav, 'underwater')
 
 
-def test_the_sign_lights_up(studio):
-    sign = '''cards: {sign: {lines: [{text: "{name}", lit: 0.5}, {text: "GOOD SIGN", faulty: GOOD, color: "#00ff00", lit: 1, size: 120}, {text: ""}]}}\n'''
-    ep = studio('  - {name: a, card: sign, for: 6}\n', project=sign)
-    tl = timeline(ep)
-    off, name, both, sagging = (still(ep, tl, t).astype(int) for t in (0.45, 1.4, 2.2, 3.1))
+def lit(im, left, right):
+    return im[100:130, left:right, 1].max() > 200
+
+
+def test_the_neon_lights_up_and_a_word_can_go_out(studio):
+    neon = '''cards: {sign: {style: neon, small: "good sign", accent: green, small_lit: 1, WORDS}}\npalette: {green: "#00ff00"}\n'''
+    one = '  - {name: a, card: sign, for: 6}\n'
+    ep = studio(one, project=neon.replace('WORDS', 'faulty: GOOD'))
+    off, name, both, sagging = (still(ep, timeline(ep), t).astype(int) for t in (0.35, 0.95, 2.2, 3.1))
     assert off.mean() < name.mean() < both.mean()
-    left, right = both[100:130, 60:150], both[100:130, 170:260]
-    assert left[..., 1].max() > 200 and right[..., 1].max() > 200
-    assert sagging[100:130, 60:150, 1].max() < 120 and sagging[100:130, 170:260, 1].max() > 200
-    for wrong, says in (('lines: [{text: A, on: 1}]', 'unknown True'), ('lines: [{text: A, color: red}]', 'not a colour')):
-        ep = studio('  - {name: a, card: sign, for: 6}\n', project='cards: {sign: {' + wrong + '}}\n')
-        with pytest.raises(SceneError, match=says):
-            still(ep, timeline(ep), 1)
+    assert lit(both, 60, 150) and lit(both, 170, 260)
+    assert not lit(sagging, 60, 150) and lit(sagging, 170, 260)
+    ep = studio(one, project=neon.replace('WORDS', 'fails: Good, fails_at: 3'))
+    assert lit(still(ep, timeline(ep), 2.9), 60, 150)
+    for t in (3.8, 4.5, 5.3):
+        assert not lit(still(ep, timeline(ep), t), 60, 150) and lit(still(ep, timeline(ep), t), 170, 260)
+
+
+def test_captions_are_shown_once(studio):
+    ep = studio('  - {name: a, view: ada, lines: [{ada: Hello.}]}\n')
+    out = ep.finished / 'ep1.mp4'
+    render(ep, timeline(ep), out, workers=1)
+    assert (ep.finished / 'captions' / 'ep1.srt').is_file() and not out.with_suffix('.srt').exists()
+    ep.captions = 'file'
+    render(ep, timeline(ep), out, workers=1)
+    assert out.with_suffix('.srt').is_file() and not (ep.finished / 'captions' / 'ep1.srt').exists()
 
 
 # ── commands ────────────────────────────────────────────────────────────────────────────

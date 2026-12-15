@@ -1,0 +1,20 @@
+about: A bar that wipes in low across a sharp picture, so the place is seen as well.
+vars:
+  behind:
+  ground: '#1b2423'
+  text: '{title}'
+  small: 'Episode {number}'
+  color: '#ffffff'
+  bar: '#11181a'
+  accent: '#ff4a38'
+  font: plain
+  size: 104
+  small_size: 44
+fade: [0.3, 0.4]
+layers:
+  - {fill: $ground}
+  - {view: $behind, dim: 0.92}
+  - {box: [0, 68, 100, 19], color: $bar, alpha: 0.9, start: 0.4, in: wipe, over: 0.45}
+  - {box: [0, 68, 1.2, 19], color: $accent, start: 0.3, in: wipe, over: 0.2}
+  - {text: $small, at: [5, 72.6], align: left, size: $small_size, font: $font, color: $accent, start: 0.8, in: fade, shadow: false}
+  - {text: $text, at: [5, 80], align: left, size: $size, font: $font, color: $color, start: 0.95, in: fade, shadow: false}

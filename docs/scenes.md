@@ -17,13 +17,12 @@ name: Kumo Crew
 subtitle: Honest Work
 size: [1920, 1080]
 fps: 30
-captions: burn                   # burn | file (only the .srt) | none
+captions: burn                   # burn | file (only an .srt beside the film) | none
 
-fonts:                           # .ttf or .otf
+fonts:                           # .ttf or .otf; Cutaway has its own for any left out
   captions: fonts/captions.ttf
   titles: fonts/titles.ttf
   credits: fonts/credits.ttf
-  sign: fonts/sign.ttf
 
 cast:
   merrick:
@@ -41,13 +40,11 @@ look: {shake: 4, vignette: 0.42, contrast: 1.0, warmth: 0, lift: 0, caption_size
 pace: {gap: 0.35, hold_seen: 2.8}
 sound: {room: bar, loudness: -16, room_level: 1, voice_level: 1}
 
-cards: {}                        # see Cards
+palette: {red: '#ff4a38'}        # names for colours, to use in cards
+cards: {}                        # see cards.md
 
-opening:                         # parts that go before every scene's own
-  - {name: opening-sign, card: sign, for: 5, room: none, sounds: [{name: neon, at: 0.5}]}
-  - {name: opening-title, card: title, for: 4.5, room: none}
-closing:                         # and after
-  - {name: closing-credit, card: text, for: 4.4, room: none}
+opening: [series, scene]         # cards, or any parts, that go before every scene's own
+closing: [credit]                # and after
 ```
 
 `pace` also takes `lead`, `tail` (before a part's first line and after its
@@ -70,7 +67,7 @@ parts:
       - nyah: Morning, Commander.
 ```
 
-A scene can have its own `cards`, `look`, `pace`, `sound`, `fonts` and
+A scene can have its own `cards`, `palette`, `look`, `pace`, `sound`, `fonts` and
 `pronounce`. They're laid over the project's, so only what differs is written.
 Its own `opening` or `closing` replaces the project's; `false` leaves it out.
 
@@ -78,31 +75,6 @@ Its own `opening` or `closing` replaces the project's; `false` leaves it out.
 
 Pictures are found in the scene's `shots/`, then the project's. Fonts, art and
 sound files are looked for beside scene.yaml, then beside project.yaml.
-
-## Cards
-
-```yaml
-cards:
-  sign:                          # words in lit tube on a wall
-    behind: {shot: wall}         # a view
-    dark: 0.16                   # how much of the wall shows with the sign off
-    lines:
-      - {text: '{name}', color: '#ff4a38', size: 235, y: 35, lit: 0.5}
-      - {text: '{subtitle}', color: '#49d6ff', size: 120, y: 57.5, lit: 1.6, faulty: HONEST}
-  title:                         # the scene's own title
-    behind: {shot: station}      # blurred
-    banner: art/banner.png       # drops in from the top
-    text: '{number}. {title}'
-    size: 110
-  credit:
-    logo: art/emblem.png
-    text: [A line, Another line]
-```
-
-Text can use `{name}`, `{subtitle}`, `{title}` and `{number}` on the sign, and
-`{title}` and `{number}` on the others. `lit` is when a line of the sign comes
-on, and `faulty` names words in it that won't stay lit. A line with no text is
-left off.
 
 ## Views
 
@@ -163,8 +135,7 @@ Each has a `name` and one of `view`, `talk` or `card`.
 Without `for`, a part lasts as long as its lines. `lead` and `tail` set the
 silence around them.
 
-`card` is `black`, `sign`, `title` or `text` (the part's own `text:`, else the
-credit); see Cards.
+`card` is `black`, or a card from `project.yaml`: [cards.md](cards.md).
 
 ### Lines
 

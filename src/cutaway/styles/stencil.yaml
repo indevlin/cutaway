@@ -1,0 +1,21 @@
+about: The words sprayed on a wall through a stencil, and worn since.
+vars:
+  behind:                        # a view of a wall
+  text: '{title}'
+  small: 'Episode {number}'
+  color: '#e8e2d0'
+  accent: '#f0a23a'              # the small line
+  size: 150
+  small_size: 72
+  y: 46
+  small_y: 27
+  wear: 0.4                      # 0 new, 1 nearly gone
+  light: 0.6
+fade: [0.3, 0.5]
+layers:
+  - paint:
+      - {text: $small, color: $accent, size: $small_size, y: $small_y, space: 0.12}
+      - {text: $text, color: $color, size: $size, y: $y}
+    behind: $behind
+    wear: $wear
+    light: $light

@@ -13,12 +13,12 @@ from typing import Callable, Optional
 
 import cv2
 
-from . import cutout, sound
+from . import cards, cutout, sound
 from .director import Cut, Timeline, describe, fingerprint, subtitles, timeline, transcript
-from .model import Scene, SceneError, View, make_view
+from .model import Scene, SceneError
 from .picture import Painter
 
-CODE = ('camera.py', 'cutout.py', 'picture.py', 'render.py', 'sign.py')
+CODE = ('camera.py', 'cutout.py', 'picture.py', 'render.py', 'sign.py', 'cards.py')
 
 _painter: Optional[Painter] = None
 
@@ -33,7 +33,7 @@ def setup(ep: Scene, scale: float, ends: dict[str, float]) -> None:
 def video(path: Path, size: tuple[int, int], fps: int, quality: int, preset: str) -> list[str]:
     tags = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', str(fps * 512)]
     return ['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{size[0]}x{size[1]}', '-r', str(fps), '-i', '-',
-            '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', preset, '-crf', str(quality), '-pix_fmt', 'yuv420p', *tags, str(path)]
+            '-vf', 'scale=flags=bicubic+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', preset, '-crf', str(quality), '-pix_fmt', 'yuv420p', *tags, str(path)]
 
 
 def encode(job: tuple[Cut, list, str, int, str]) -> str:
@@ -61,12 +61,6 @@ def digest(path: Path, seen: dict[Path, str] = {}) -> str:  # noqa: B006
     return seen[path]
 
 
-def card_view(ep: Scene, cut: Cut) -> Optional[View]:
-    '''The picture behind a card.'''
-    key = f'cards.{cut.part.card}'
-    return make_view(ep.option(f'{key}.behind'), ep.views, key) if cut.part.card and ep.option(f'{key}.behind') else None
-
-
 def sources(ep: Scene, cut: Cut) -> list[str]:
     '''Digests of every file a cut is drawn from.'''
     files = []
@@ -74,20 +68,20 @@ def sources(ep: Scene, cut: Cut) -> list[str]:
         files.append(ep.picture(cut.view.shot))
         if cut.view.cutout and cut.view.cutout.mask:
             files.append(ep.path.parent / cut.view.cutout.mask)
-    for key in ('cards.title.banner', 'cards.credit.logo', 'fonts.captions', 'fonts.titles', 'fonts.credits', 'fonts.sign'):
-        rel = ep.option(key)
-        if rel and (key.startswith('fonts') or cut.part.card):
-            files.append(ep.file(rel))
-    behind = card_view(ep, cut)
-    if behind:
-        files.append(ep.picture(behind.shot))
+    if cut.part.card and cut.part.card != 'black':
+        clip = ep.frozen(cut.part.card)
+        files += [clip] if clip else cards.files(ep, cut.part.card)
+    if ep.captions == 'burn':
+        files.append(cards.font(ep, 'captions' if ep.option('fonts.captions') else 'plain'))
     return [digest(f) for f in files]
 
 
 def cut_key(ep: Scene, cut: Cut, spoken: list, scale: float, quality: int, preset: str, last: bool) -> str:
     code = [digest(Path(__file__).resolve().parent / f) for f in CODE]
     words = [[asdict(s.line), round(s.start - cut.start, 4), round(s.caption_end - cut.start, 4), asdict(ep.person(s.line.who))] for s in spoken]
-    looks = [ep.option(k) for k in ('name', 'subtitle', 'look', 'cards', 'fonts')] + [ep.size, ep.fps, ep.captions, ep.title, ep.number]
+    looks = [ep.option('look'), ep.size, ep.fps, ep.captions]
+    if cut.part.card and cut.part.card != 'black' and not ep.frozen(cut.part.card):
+        looks += [cards.resolved(ep, cut.part.card), ep.option('palette'), cards.words(ep)]
     wobble = round(cut.start, 3) if 'light' in cut.part.keys or cut.part.effect == 'flicker' else 0
     return fingerprint([describe(cut), cut.n, cut.part.index, words, sources(ep, cut), looks, code, scale, quality, preset, last, wobble])
 
@@ -98,7 +92,20 @@ def captions_in(tl: Timeline, cut: Cut) -> list:
 
 def prepare(ep: Scene, tl: Timeline) -> None:
     '''Makes the cut-outs up front, so the workers share them.'''
-    views = [v for c in tl.cuts for v in (c.view, card_view(ep, c)) if v]
+    views = [c.view for c in tl.cuts if c.view]
+    for name in {c.part.card for c in tl.cuts} - {'', 'black'}:
+        if not ep.frozen(name):
+            cards.files(ep, name)
+            views += cards.views(ep, name)
+    cut_out(ep, views)
+
+
+def prepare_card(ep: Scene, name: str) -> None:
+    cards.files(ep, name)
+    cut_out(ep, cards.views(ep, name))
+
+
+def cut_out(ep: Scene, views: list) -> None:
     for v in views:
         path = ep.picture(v.shot)
         if v.cutout:
@@ -144,7 +151,12 @@ def render(ep: Scene, tl: Timeline, out: Path, draft: bool = False, log: Callabl
         raise SceneError(f'ffmpeg could not join the cuts: {p.stderr.strip()[-300:]}')
     tmp.replace(out)
     if not draft:
-        out.with_suffix('.srt').write_text(subtitles(ep, tl), encoding='utf-8')
+        # a player shows any .srt with the film's name beside it, over captions already in the picture
+        beside, apart = out.with_suffix('.srt'), out.parent / 'captions' / f'{out.stem}.srt'
+        srt, other = (apart, beside) if ep.captions == 'burn' else (beside, apart)
+        srt.parent.mkdir(exist_ok=True)
+        srt.write_text(subtitles(ep, tl), encoding='utf-8')
+        other.unlink(missing_ok=True)
         out.with_suffix('.transcript.md').write_text(transcript(ep, tl), encoding='utf-8')
     return out
 

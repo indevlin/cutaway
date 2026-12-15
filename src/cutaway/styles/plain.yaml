@@ -1,0 +1,17 @@
+about: A title in the middle, over a blurred picture or a colour.
+vars:
+  behind:
+  ground: '#12181a'
+  text: '{title}'
+  small: 'Episode {number}'
+  color: '#ffffff'
+  accent: '#ffc45c'
+  font: titles
+  size: 130
+  small_size: 52
+fade: [0.35, 0.5]
+layers:
+  - {fill: $ground}
+  - {view: $behind, blur: 3, dim: 0.5}
+  - {text: $small, at: [50, 36], size: $small_size, font: $font, color: $accent, start: 0.3, in: fade}
+  - {text: $text, at: [50, 50], size: $size, leading: 1.05, font: $font, color: $color, start: 0.6, in: rise}

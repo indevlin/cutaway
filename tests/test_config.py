@@ -30,7 +30,7 @@ def test_everything_made_again_is_in_the_cache(studio, tmp_path, monkeypatch):
         main(command)
     assert {p for p in (tmp_path / 'work').rglob('*')} == before
     assert main(['render', 'ep1', '--jobs', '1']) == 0 and main(['still', 'ep1', '0.5']) == 0
-    assert {p.name for p in ep.finished.iterdir()} == {'ep1.mp4', 'ep1.srt', 'ep1.transcript.md', 'ep1-0.5.png'}
+    assert {p.name for p in ep.finished.iterdir()} == {'ep1.mp4', 'captions', 'ep1.transcript.md', 'ep1-0.5.png'}
     assert main(['clean', 'show/ep1']) == 0 and not ep.build.exists()
     assert main(['clean']) == 0 and config.cache().is_dir() and not list(config.cache().iterdir())
     assert main(['clean', '../..']) == 2 and ep.path.is_file()
@@ -144,16 +144,6 @@ def test_every_scene_gets_the_opening_and_closing(studio):
     text = ep.path.read_text()
     ep.path.write_text(text + 'opening: false\nclosing: [{name: own, card: black, for: 1}]\n')
     assert [p.name for p in load(ep.path).parts] == ['one', 'own']
-
-
-def test_a_scene_lays_its_own_cards_over_the_project(studio):
-    ep = studio(PART, project='cards: {title: {text: "{title}", size: 80}, credit: {text: [x]}}\n')
-    ep.path.write_text(ep.path.read_text() + 'cards: {title: {size: 50, banner: art/own.png}}\nlook: {shake: 0}\n')
-    (ep.path.parent / 'art').mkdir()
-    (ep.path.parent / 'art' / 'own.png').write_bytes(b'')
-    ep = load(ep.path)
-    assert ep.option('cards.title') == {'text': '{title}', 'size': 50, 'banner': 'art/own.png'} and ep.option('cards.credit.text') == ['x']
-    assert ep.file('art/own.png').parent.parent == ep.path.parent and ep.file('art/theirs.png').parent.parent == ep.project_dir
 
 
 def test_a_scene_outside_a_project_says_so(tmp_path):

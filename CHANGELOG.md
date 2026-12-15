@@ -13,10 +13,23 @@ Last updated: 20261215
 - A scene is found by its name from any folder.
 - `clean` empties the cache.
 
-### Added: opening and closing parts
-- A project's `opening` and `closing` go round every scene; a scene can replace them or leave them out.
-- The `sign` card: the project's name and subtitle in lit tube, with a `neon` sound.
-- A scene can lay its own `cards`, `look`, `pace`, `sound` and `fonts` over the project's.
+### Added: cards and styles
+- Cards are named in project.yaml, each with a style, its settings, its length and its sounds. `opening: [series, scene]` puts them round every scene.
+- Eight styles: neon, stencil, banner, plain, strip, terminal, credits and picture, with colours from the project's palette.
+- Styles of your own, as layers, in a project's `styles/` or the root's. `card` lists, draws, plays, adds and copies them.
+- `card freeze` keeps a card as a clip, so every scene has the same one.
+- A neon word can go out for good, with a `fizzle`.
+- Four fonts are included, so a new project renders as it is.
+
+### Added: scene templates
+- `new` starts from the project's `templates/default`; `--template` and `--like` start from another template or a scene.
+- `template save` makes a template from a scene.
+
+### Fixed: captions shown twice
+- The .srt is no longer beside a film that has its captions in the picture, where players load it by themselves.
+
+### Changed: scenes can differ from their project
+- A scene can lay its own `cards`, `palette`, `look`, `pace`, `sound` and `fonts` over the project's.
 
 ### Added: shared voices
 - `voices/` in the root holds voices any project can use; `voice --shared` works on them.

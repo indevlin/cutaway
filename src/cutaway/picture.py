@@ -13,8 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import cutout
 from .camera import ease, hand, keyed, look, matrix, place
 from .director import Cut, Spoken
-from .model import Scene, SceneError, View, make_view
-from .sign import MARGIN, Sign
+from .model import Scene, SceneError, View
 
 
 @lru_cache(maxsize=24)
@@ -168,13 +167,9 @@ class Painter:
     # ── text ──────────────────────────────────────────────────────────────────────────
 
     def font(self, which: str) -> str:
-        path = self.ep.option(f'fonts.{which}') or self.ep.option('fonts.captions')
-        if not path:
-            raise SceneError(f'project.yaml fonts has no {which}')
-        p = self.ep.file(path)
-        if not p.is_file():
-            raise SceneError(f'font {p} not found')
-        return str(p)
+        from .cards import font
+
+        return str(font(self.ep, which if which in (self.ep.option('fonts', {}) or {}) else 'plain'))
 
     @lru_cache(maxsize=256)
     def words(self, text: str, label: str, label_color: str, color: str, which: str, size: float) -> np.ndarray:
@@ -242,84 +237,22 @@ class Painter:
         k = width / im.shape[1]
         return cv2.resize(im, (width, round(im.shape[0] * k)), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
 
-    def title(self, s: float, length: float) -> np.ndarray:
-        '''cards.title: a banner that drops in over a blurred view.'''
-        spec = self.ep.option('cards.title', {}) or {}
-        if spec.get('behind'):
-            v = make_view(spec['behind'], self.ep.views, 'cards.title')
-            im = dim(self.blur(self.view(v, s, length, 0), 2.2), 0.62)
-        else:
-            im = np.zeros((self.size[1], self.size[0], 3), np.uint8)
-        text_y = 0.46
-        if spec.get('banner'):
-            art = self.asset(str(spec['banner']), self.size[0])
-            h = art.shape[0]
-            rest = self.size[1] * float(spec.get('top', 21.5)) / 100
-            y = -h + (h + rest) * min(1.0, (s / 0.22) ** 2)
-            if s > 0.22:
-                y += 26 * self.k * math.exp(-(s - 0.22) * 8) * math.sin((s - 0.22) * 34)
-            edge = np.zeros((self.size[1], 1), np.uint8)
-            cv2.rectangle(edge, (0, max(0, int(y) - 6)), (0, min(self.size[1] - 1, int(y + h + 14 * self.k))), 170, -1)
-            soft = cv2.GaussianBlur(edge, (1, int(61 * self.k) | 1), 18 * self.k)
-            im = cv2.multiply(im, cv2.merge([255 - cv2.resize(soft, self.size)] * 3), scale=1 / 255)
-            self.lay(im, art, y)
-            text_y = (rest + h) / self.size[1] + 0.07
-        a = ease((s - 1.5) / 0.5)
-        if a > 0:
-            words = str(spec.get('text', 'Episode {number}: {title}')).format(number=self.ep.number, title=self.ep.title)
-            self.lay(im, self.words(words, '', '#ffffff', '#ffffff', 'titles', float(spec.get('size', 62))), self.size[1] * text_y, a)
-        return dim(im, keyed([['end-0.7', 1], ['end-0.1', 0]], s, length))
+    @lru_cache(maxsize=4)
+    def card(self, name: str):
+        from .cards import Card, Clip
 
-    @lru_cache(maxsize=1)
-    def _sign(self) -> Sign:
-        spec = self.ep.option('cards.sign', {}) or {}
-        size = tuple(int(v * MARGIN) // 2 * 2 for v in self.size)
-        if spec.get('behind'):
-            v = make_view(spec['behind'], self.ep.views, 'cards.sign')
-            im = opaque(str(self.ep.picture(v.shot)))
-            wall = look(im, matrix(im.shape, size, *v.focus, v.zoom, v.roll, (0, 0), v.loose), size)
-        else:
-            wall = np.full((size[1], size[0], 3), 70, np.uint8)
-        return Sign(wall, spec, self.font('sign'), {'name': self.ep.option('name', ''), 'subtitle': self.ep.option('subtitle', ''), 'title': self.ep.title, 'number': self.ep.number}, self.k)
-
-    def sign(self, s: float, length: float) -> np.ndarray:
-        '''cards.sign: the project's name, switched on.'''
-        return dim(self._sign().frame(s, length, self.size), keyed([[0, 0], [0.35, 1], ['end-0.5', 1], ['end-0.05', 0]], s, length))
-
-    def text(self, cut: Cut, s: float) -> np.ndarray:
-        '''Lines of text, with the project logo above them. Defaults to the credit.'''
-        im = np.zeros((self.size[1], self.size[0], 3), np.uint8)
-        a = min(ease(s / 0.5), ease((cut.length - s) / 0.6))
-        spec = self.ep.option('cards.credit', {}) or {}
-        rows = cut.part.text or [str(x) for x in spec.get('text', [])]
-        if not rows:
-            raise SceneError(f'part {cut.part.name!r} has no text, and cards.credit has none')
-        size = float(spec.get('size', 34))
-        arts = [self.words(r.format(number=self.ep.number, title=self.ep.title), '', '#ffffff', '#ffffff', 'credits', size) for r in rows]
-        logo = None if not spec.get('logo') else self.asset(str(spec['logo']), int(220 * self.k))
-        step = size * 1.42 * self.k
-        height = step * len(arts) + (logo.shape[0] + 70 * self.k if logo is not None else 0)
-        y = (self.size[1] - height) / 2
-        if logo is not None:
-            self.lay(im, logo, y, a)
-            y += logo.shape[0] + 70 * self.k
-        for art in arts:
-            self.lay(im, art, y - size * self.k * 0.5, a * 0.9)
-            y += step
-        return im
+        clip = self.ep.frozen(name)
+        return Clip(clip, self.size, self.ep.fps) if clip else Card(self, name)
 
     # ── the frame ─────────────────────────────────────────────────────────────────────
 
     def frame(self, cut: Cut, t: float, spoken: list[Spoken]) -> np.ndarray:
         s, length, part = t - cut.start, cut.length, cut.part
-        if part.card == 'sign':
-            im = self.sign(s, length)
-        elif part.card == 'title':
-            im = self.title(s, length)
-        elif part.card == 'text':
-            im = self.text(cut, s)
-        elif part.card == 'black':
+        if part.card == 'black':
             im = np.zeros((self.size[1], self.size[0], 3), np.uint8)
+        elif part.card:
+            card = self.card(part.card)
+            im = card.frame(round(s * self.ep.fps)) if self.ep.frozen(part.card) else card.frame(s, length)
         else:
             im = self.view(cut.view, s, length, part.index * 7.3 + cut.n * 3.1)
             if self.table is not None:

@@ -1,0 +1,16 @@
+about: Artwork of yours that drops in over a blurred picture, with a line of text under it.
+vars:
+  behind:                        # a view
+  art:                           # a picture file
+  width: 100                     # the art's, as a share of the frame
+  y: 47.4                        # the middle of the art
+  text: 'Episode {number}'
+  color: '#ffffff'
+  font: titles
+  size: 62
+  text_y: 86.5
+fade: [0, 0.6]
+layers:
+  - {view: $behind, blur: 2.2, dim: 0.62}
+  - {art: $art, width: $width, at: [50, $y], in: drop, over: 0.22, shadow: true}
+  - {text: $text, at: [50, $text_y], size: $size, font: $font, color: $color, start: 1.5, in: fade}

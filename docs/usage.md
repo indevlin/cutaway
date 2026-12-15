@@ -6,7 +6,11 @@ folder.
 
 | Command | What it does |
 |---|---|
-| `new [PROJECT/]SCENE TITLE [--number N]` | starts a scene, and its project if that's new |
+| `new [PROJECT/]SCENE TITLE [--number N]` | starts a scene from the project's template, and the project if that's new |
+| `new … --template NAME`, `new … --like SCENE` | starts it from another template, or from a scene |
+| `template save SCENE [NAME]` | makes a scene the template, or one called NAME |
+| `template list` | the project's templates |
+| `card …` | title cards: [cards.md](cards.md) |
 | `projects` | the projects there are, and their scenes |
 | `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
 | `plan SCENE` | the timeline as text: every cut, line and time |
@@ -48,21 +52,43 @@ Your work, in the `root` you choose:
 ```
 ROOT/
   voices/NAME/             voices any project can use
+  styles/                  card styles any project can use
   projects/PROJECT/
     project.yaml           cast, fonts, cards, opening and closing
     voices/NAME/           this project's voices; they come before shared ones
     shots/  art/  fonts/   what its scenes share
+    styles/                card styles of its own
+    cards/                 frozen cards
+    templates/default/     what a new scene starts from
     scenes/SCENE/
       scene.yaml
       shots/               its pictures
       masks/  art/         its own, if it has any
       lines/               its generated speech
-      render/              SCENE.mp4, SCENE.srt, SCENE.transcript.md, stills
+      render/              SCENE.mp4, SCENE.transcript.md, captions/SCENE.srt, stills
 ```
 
-Only finished files go in `render/`. Everything in the cache can be made again,
-so `cutaway clean` is always safe. Keep `voices/` and `lines/`: generating them
-again gives a different reading.
+## Templates
+
+`templates/default/` is a scene like any other: a `scene.yaml`, and `art/` or
+`masks/` if it needs them. `new` copies it and fills in the title and number.
+Edit it, or make it from a scene that came out well:
+
+```sh
+cutaway template save kc0002             # what every new scene starts from
+cutaway template save kc0002 shootout    # cutaway new kc0009 'TITLE' --template shootout
+```
+
+Pictures, speech and films are never copied.
+
+## Files that are made
+
+Only finished files go in `render/`. The .srt is in a folder of its own when the
+captions are drawn in the picture, because players load one they find beside a
+film and show the words twice. With `captions: file` it's beside the film.
+
+Everything in the cache can be made again, so `cutaway clean` is always safe.
+Keep `voices/` and `lines/`: generating them again gives a different reading.
 
 ## Config
 
