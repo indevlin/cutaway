@@ -19,15 +19,26 @@ voice, adds captions and sound, and writes an .mp4 ready to upload.
 ```sh
 sudo pacman -S --needed ffmpeg python espeak-ng uv sox
 scripts/install.sh            # the cutaway command
-scripts/install-voices.sh     # the speech model; docs/voices.md first
+cutaway config set projects FOLDER shots FOLDER
 cutaway doctor
 ```
+
+Character voices need a speech model as well: [docs/voices.md](docs/voices.md).
+
+## Projects
+
+A project is a folder with a `series.yaml`. Everything that belongs to a film is
+in it: the cast, its voices, its fonts and art, and a folder for each episode.
+Nothing about a project goes in this repository.
+
+The config file, `~/.config/cutaway/config.yaml`, says where projects,
+screenshots and output are: [docs/usage.md](docs/usage.md#config).
 
 ## A first episode
 
 ```sh
-cd ~/projects/mercalbru/kumocrew/video
-cutaway new kc0002 'Definitely a rescue'
+cutaway new kumocrew/kc0002 'Definitely a rescue'    # in the projects folder
+cd "$(cutaway config get projects)/kumocrew"
 cutaway frame kc0002              # click on shots to make views
 $EDITOR kc0002/episode.yaml
 cutaway board kc0002              # every cut on one sheet

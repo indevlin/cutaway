@@ -175,10 +175,13 @@ def test_a_recording_can_be_a_voice_or_a_line(studio, tmp_path):
 def test_a_failed_model_says_so(studio, speech_model, tmp_path, monkeypatch):
     ep = studio(LINES)
     v = describe(ep)
-    monkeypatch.setenv('CUTAWAY_VOICE_PYTHON', '/nowhere/python')
+    monkeypatch.setenv('CUTAWAY_VOICE_ENV', '/nowhere')
     with pytest.raises(VoiceError, match='docs/voices.md'):
         voices.audition(v, 'calm', 'x', 1, 1)
-    monkeypatch.setenv('CUTAWAY_VOICE_PYTHON', shutil.which('false'))
+    broken = tmp_path / 'broken' / 'bin' / 'python'
+    broken.parent.mkdir(parents=True)
+    broken.symlink_to(shutil.which('false'))
+    monkeypatch.setenv('CUTAWAY_VOICE_ENV', str(tmp_path / 'broken'))
     with pytest.raises(VoiceError, match='stopped after 0 of 1'):
         voices.audition(v, 'calm', 'x', 1, 1)
 

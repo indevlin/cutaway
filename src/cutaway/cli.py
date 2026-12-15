@@ -9,8 +9,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, picker, voices
+from . import NAME, SLUG, __version__, config, picker, voices
 from .camera import MOVES
+from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
 from .model import Episode, EpisodeError, find_series, load
 from .picture import EFFECTS
@@ -42,13 +43,44 @@ def show(path: Path) -> None:
         subprocess.Popen(['xdg-open', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def spelled_out(name: str) -> bool:
+    '''Whether a name is a path to use as it is: /here, ~/here, ./here or ../here.'''
+    return name.startswith(('/', '~')) or name.split('/')[0] in ('.', '..')
+
+
+def look_in() -> list[Path]:
+    '''Where a plain name is looked for: here, the project this is in, then the projects folder.'''
+    series, root = find_series(Path.cwd()), config.get('projects')
+    return list(dict.fromkeys([Path.cwd(), *([series.parent] if series else []), *([root] if root else [])]))
+
+
+def located(name: str, holds: str) -> Path:
+    '''The folder called ``name`` that has a file called ``holds``.'''
+    if spelled_out(name):
+        return Path(name).expanduser()
+    places = look_in()
+    for place in places:
+        if (place / name / holds).is_file() or (place / name).is_file():
+            return place / name
+    hint = '' if config.get('projects') else f'; the projects folder is not set ({SLUG} config set projects FOLDER)'
+    raise EpisodeError(f'no {name} with {"an" if holds[0] in "aeiou" else "a"} {holds} in ' + ' or '.join(map(str, places)) + hint)
+
+
+def project_folder(name: str = '') -> Path:
+    '''The named project, or the one this is in.'''
+    if name:
+        folder = located(name, 'series.yaml').resolve()
+        if not (folder / 'series.yaml').is_file():
+            raise EpisodeError(f'{folder} has no series.yaml')
+        return folder
+    series = find_series(Path.cwd())
+    if series is None:
+        raise EpisodeError('not in a project: go to one, or add --project NAME')
+    return series.parent
+
+
 def opened(a) -> Episode:
-    where = Path(a.episode)
-    if not where.exists():
-        series = find_series(Path.cwd())
-        if series and (series.parent / a.episode).exists():
-            where = series.parent / a.episode
-    return load(where, a.shots)
+    return load(located(a.episode, 'episode.yaml'), a.shots)
 
 
 def planned(ep: Episode, a) -> Timeline:
@@ -62,7 +94,7 @@ def planned(ep: Episode, a) -> Timeline:
 
 SERIES = '''\
 name: {name}
-shots: ~/screenshots        # an episode can name its own folder
+# shots: {name}              # a folder in the config's shots; an episode can name its own
 captions: burn              # burn | file | none; file writes only the .srt
 
 fonts:
@@ -83,7 +115,7 @@ credit:
 EPISODE = '''\
 title: {title}
 number: {number}
-# shots: ~/screenshots/{id}
+shots: {id}                # a folder in the config's shots
 
 views: {{}}
   # {slug} frame {id} opens a page for making these
@@ -95,8 +127,29 @@ scenes:
 '''
 
 
+VOICE = '''\
+description: >-
+  Who this is, in words: sex, age, pitch, pace, accent and attitude.
+moods:
+  calm:
+    text: Two or three sentences in character, for the first clip to say.
+'''
+
+
+def new_folder(name: str) -> Path:
+    '''Where a new episode goes: in this project, or PROJECT/EPISODE in the projects folder.'''
+    if spelled_out(name):
+        return Path(name).expanduser().resolve()
+    series = find_series(Path.cwd())
+    if series:
+        return series.parent / name
+    if len(Path(name).parts) < 2:
+        raise EpisodeError(f'not in a project: give PROJECT/{name}, or go to the project first')
+    return config.need('projects').resolve() / name
+
+
 def cmd_new(a) -> int:
-    folder = Path(a.folder).expanduser().resolve()
+    folder = new_folder(a.folder)
     if (folder / 'episode.yaml').exists():
         fail(f'{folder} already has an episode')
         return 1
@@ -105,7 +158,12 @@ def cmd_new(a) -> int:
         series = folder.parent / 'series.yaml'
         series.parent.mkdir(parents=True, exist_ok=True)
         series.write_text(SERIES.format(name=folder.parent.name), encoding='utf-8')
+        host = series.parent / 'voices' / 'host' / 'voice.yaml'
+        if not host.exists():
+            host.parent.mkdir(parents=True, exist_ok=True)
+            host.write_text(VOICE, encoding='utf-8')
         ok(f'wrote {series}; put three fonts in {series.parent / "fonts"}')
+        ok(f'wrote {host}; each character gets a folder beside it')
     number = a.number or 1 + max([int(load(p).number) for p in series.parent.glob('*/episode.yaml')], default=0)
     folder.mkdir(parents=True, exist_ok=True)
     text = EPISODE.format(title=a.title, number=number, id=folder.name, slug=SLUG)
@@ -119,8 +177,8 @@ def cmd_frame(a) -> int:
     if where.is_dir() and not (where / 'episode.yaml').is_file():
         shots, size, out = where.resolve(), (1920, 1080), Path.cwd() / f'framing-{where.resolve().name}.html'
     else:
-        ep = load(where, a.shots)
-        shots, size, out = ep.shots, ep.size, ep.build / 'framing.html'
+        ep = load(located(a.where, 'episode.yaml'), a.shots)
+        shots, size, out = ep.pictures(), ep.size, ep.build / 'framing.html'
     path = picker.write(shots, Path(a.out) if a.out else out, size)
     ok(f'open {path}')
     if not a.no_open:
@@ -220,16 +278,10 @@ def cmd_list(_a) -> int:
 # ── voices ─────────────────────────────────────────────────────────────────────────────
 
 
-def voice_folder(who: str) -> Path:
-    series = find_series(Path.cwd())
-    if series is None:
-        raise EpisodeError('run this inside a series folder')
-    return series.parent / 'voices' / who
-
-
 def cmd_voice(a) -> int:
+    root = project_folder(a.project) / 'voices'
     if a.action == 'list':
-        root = voice_folder('x').parent
+        print(c('2', str(root)))
         for folder in sorted(p for p in root.glob('*') if p.is_dir()):
             v = Voice(folder)
             ready = [m for m in v.moods if v.ready(m)]
@@ -238,7 +290,10 @@ def cmd_voice(a) -> int:
     if not a.who:
         fail(f'voice {a.action} needs a character')
         return 2
-    v = Voice(voice_folder(a.who))
+    v = Voice(root / a.who)
+    if a.action == 'audition' and not v.path.is_file():
+        fail(f'no description for {a.who}: write {v.path}')
+        return 1
     if a.action == 'audition':
         planned_text = (v.moods.get(a.mood) or {}).get('text', '')
         text = a.text or planned_text
@@ -278,12 +333,62 @@ def cmd_speak(a) -> int:
     return 0
 
 
+def cmd_projects(_a) -> int:
+    root = config.need('projects')
+    for series in sorted([*root.glob('*/series.yaml'), *root.glob('*/*/series.yaml')]):
+        episodes = sorted(p.parent.name for p in series.parent.glob('*/episode.yaml'))
+        print(f'{str(series.parent.relative_to(root)):28} ' + (', '.join(episodes) or 'no episodes'))
+    return 0
+
+
+def cmd_config(a) -> int:
+    if a.action == 'path':
+        print(config.path())
+    elif a.action == 'get':
+        if len(a.values) != 1:
+            fail('config get takes one setting')
+            return 2
+        value = config.get(a.values[0])
+        if value is None:
+            return 1
+        print(value)
+    elif a.action == 'set':
+        if not a.values or len(a.values) % 2:
+            fail('config set takes a setting and a value, or several pairs')
+            return 2
+        pairs = list(zip(a.values[::2], a.values[1::2]))
+        for key, _ in pairs:
+            config.known(key)
+        for key, value in pairs:
+            config.store(key, value)
+        ok(f'wrote {config.path()}')
+    elif a.action == 'init':
+        if config.path().exists():
+            warn(f'{config.path()} is already there')
+            return 1
+        config.path().parent.mkdir(parents=True, exist_ok=True)
+        config.path().write_text(config.template(), encoding='utf-8')
+        ok(f'wrote {config.path()}')
+    else:
+        print(c('2', f'{config.path()}' + ('' if config.path().is_file() else '  (not written yet)')))
+        for key in config.KEYS:
+            value, source = config.lookup(key)
+            print(f'{key:10} {value or "-":44} {source}')
+    return 0
+
+
 def cmd_doctor(_a) -> int:
     good = True
+    for key in ('projects', 'shots'):
+        p = config.get(key)
+        (ok if p and p.is_dir() else warn)(f'{key:11} ' + ('not set' if p is None else str(p) if p.is_dir() else f'{p} not found'))
     for tool in ('ffmpeg', 'espeak-ng', 'nvidia-smi'):
         found = shutil.which(tool)
         (ok if found else warn)(f'{tool:11} {found or "not found" + (" (needed)" if tool == "ffmpeg" else "")}')
         good &= bool(found) or tool != 'ffmpeg'
+    if config.get('voice_env') is None:
+        warn('voices      voice_env not set; docs/voices.md sets it up')
+        return 0 if good else 1
     py = voices.voice_python()
     if not py.is_file():
         warn(f'voices      no environment at {py}; docs/voices.md sets it up')
@@ -310,13 +415,13 @@ def parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=text, description=text)
         p.set_defaults(fn=fn)
         if episode:
-            p.add_argument('episode', help='an episode folder')
+            p.add_argument('episode', help='an episode: its name in this project, PROJECT/EPISODE, or a path')
             p.add_argument('--shots', type=Path, help='read pictures from this folder instead')
             p.add_argument('--scratch', action='store_true', help='placeholder speech for lines with no voice')
         return p
 
     p = add('new', cmd_new, 'start an episode', False)
-    p.add_argument('folder')
+    p.add_argument('folder', help='its name in this project, PROJECT/EPISODE, or a path')
     p.add_argument('title')
     p.add_argument('--number', type=int)
     p = add('frame', cmd_frame, 'open a page for framing shots by eye', False)
@@ -345,6 +450,7 @@ def parser() -> argparse.ArgumentParser:
     p = add('voice', cmd_voice, 'make and keep character voices', False)
     p.add_argument('action', choices=['list', 'audition', 'keep'])
     p.add_argument('who', nargs='?')
+    p.add_argument('--project', default='', help='a project other than the one you are in')
     p.add_argument('mood', nargs='?', default=voices.HOME_MOOD)
     p.add_argument('pick', nargs='?', help='keep: an audition number, or a recording')
     p.add_argument('--text', help='the words of the clip')
@@ -357,7 +463,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--tries', type=int, default=4, help='most attempts at a line that strays from its voice')
     p.add_argument('--match', type=float, default=voices.MATCH, help='how alike is close enough, 0 to 1')
     p.add_argument('--prune', action='store_true', help='delete lines the episode no longer uses')
-    add('doctor', cmd_doctor, 'check ffmpeg, the GPU and the voice environment', False)
+    add('projects', cmd_projects, 'the projects there are, and their episodes', False)
+    p = add('config', cmd_config, 'show or change where things are kept', False)
+    p.add_argument('action', nargs='?', default='show', choices=['show', 'get', 'set', 'path', 'init'])
+    p.add_argument('values', nargs='*', help='get: a setting; set: a setting and its value')
+    add('doctor', cmd_doctor, 'check the config, ffmpeg, the GPU and the voice environment', False)
     return ap
 
 
@@ -372,7 +482,7 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         sys.stderr.close()
         return 0
-    except (EpisodeError, VoiceError, OSError, subprocess.CalledProcessError) as exc:
+    except (EpisodeError, VoiceError, ConfigError, OSError, subprocess.CalledProcessError) as exc:
         fail(str(exc))
         return 1
     except KeyboardInterrupt:

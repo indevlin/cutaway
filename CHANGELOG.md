@@ -6,6 +6,12 @@ Last updated: 20261215
 
 ## Unreleased
 
+### Added: a config file
+- `~/.config/cutaway/config.yaml` sets where projects, screenshots, output, the voice environment and the models are; `cutaway config` shows and changes it. No folder for any of them is assumed.
+- Episodes can be named as PROJECT/EPISODE from anywhere; `projects` lists them, and `voice --project` picks one.
+- `shots:` in a series or episode is a folder in the config's shots, or in the project with `./` in front.
+- `new` starts a project with a voice description in its own `voices/`.
+
 ### Added: films from an episode file
 - Views, camera moves, cut-outs, effects, title and credit cards, captions and sound, described in series.yaml and episode.yaml.
 - Conversations choose their own cuts between the views they're given.

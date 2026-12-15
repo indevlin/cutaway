@@ -100,7 +100,7 @@ def prepare(ep: Episode, tl: Timeline) -> None:
             mask = ep.path.parent / v.cutout.mask if v.cutout.mask else None
             if mask and not mask.is_file():
                 raise EpisodeError(f'view {v.name!r}: {mask} not found')
-            cutout.layers(path, v.cutout, mask, ep.series_dir / 'build' / 'cutouts')
+            cutout.layers(path, v.cutout, mask, ep.cutouts)
 
 
 def render(ep: Episode, tl: Timeline, out: Path, draft: bool = False, log: Callable[[str], None] = print, workers: int = 0) -> Path:

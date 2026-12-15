@@ -26,24 +26,37 @@ An RTX 3050 was sold with 8 GB and with 6 GB, so check which one this prints.
 
 ```sh
 sudo pacman -S --needed uv sox ffmpeg espeak-ng
-cd ~/projects/indevlin/cutaway
+cd ~/projects/indevlin/cutaway            # this checkout
 scripts/install.sh
+cutaway config set voice_env FOLDER       # 5 GB
+cutaway config set models FOLDER          # 10 GB; leave out for Hugging Face's own cache
 scripts/install-voices.sh
 cutaway doctor
 ```
 
-`install-voices.sh` makes a Python 3.12 environment in
-`~/.local/share/cutaway/voice`, separate from Arch's own Python. The package
-versions are pinned in `scripts/voice-requirements.txt`; the newest ones don't
-all load together. It then downloads the models to `~/.cache/huggingface`.
+`install-voices.sh` makes a Python 3.12 environment in `voice_env`, separate
+from Arch's own Python. The package versions are pinned in
+`scripts/voice-requirements.txt`; the newest ones don't all load together. It
+then downloads the models.
 
 `doctor` should name your GPU on its `voices` line. If it says there's no CUDA
 device, see [Troubleshooting](#troubleshooting).
 
 ## 2. Cast a voice
 
-Descriptions are in `voices/NAME/voice.yaml`. Nyah, Merrick, the hauler and the
-station announcer are written already; change anything you like.
+Voices belong to a project, never to Cutaway's own checkout. Each is a folder in
+the project's root, beside `series.yaml`:
+
+```
+PROJECT/
+  series.yaml
+  voices/
+    nyah/voice.yaml         the description, written by you
+    nyah/calm.wav           the voice, once it's cast
+    announcer/voice.yaml    the station speaker, * in an episode
+```
+
+A folder's name is the character's name in `series.yaml`. A description:
 
 ```yaml
 description: >-
@@ -57,7 +70,7 @@ moods:
 Make some candidates and listen:
 
 ```sh
-cd ~/projects/mercalbru/kumocrew/video
+cd PROJECT                                # or add --project NAME to each command
 cutaway voice audition nyah --count 6
 mpv voices/nyah/auditions/calm/*.wav
 cutaway voice keep nyah calm 3
@@ -67,7 +80,7 @@ None of them right? `--seed 100` gives six different ones. If they're all wrong
 in the same way, change the description. Age, pitch, pace, accent and attitude
 all count.
 
-`keep` writes `voices/nyah/calm.wav`. **That file is the voice.** Commit it.
+`keep` writes `voices/nyah/calm.wav` in the project. **That file is the voice.** Commit it.
 Replacing it later changes how she sounds from then on.
 
 ## 3. Add moods
@@ -148,11 +161,11 @@ that, but the rules change, so read the question when you upload.
 
 - **`no CUDA device`**: `nvidia-smi` must work first. After a kernel or driver
   update, reboot. Then check the environment by itself:
-  `~/.local/share/cutaway/voice/bin/python -c 'import torch; print(torch.cuda.is_available())'`
+  `"$(cutaway config get voice_env)/bin/python" -c 'import torch; print(torch.cuda.is_available())'`
 - **`CUDA out of memory`**: see [Memory](#memory).
 - **A download stops**: run `scripts/install-voices.sh` again; it carries on.
 - **A line runs on, or ends in noise**: the tool retries lines that are far too
   long. If one gets through, use `take: 1`.
 - **`the voice model stopped`**: the model's own message is printed above it.
 - **A warning about flash-attn**: ignore it. It's an optional speed-up.
-- **Start again**: delete `~/.local/share/cutaway/voice` and rerun the script.
+- **Start again**: delete the `voice_env` folder and rerun the script.

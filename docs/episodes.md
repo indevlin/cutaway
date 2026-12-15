@@ -11,7 +11,7 @@ Sits above the episode folders and holds what every episode shares.
 
 ```yaml
 name: Kumo Crew
-shots: ~/screenshots/kumocrew
+shots: kumocrew                  # see Pictures
 size: [1920, 1080]
 fps: 30
 captions: burn                   # burn | file (only the .srt) | none
@@ -55,7 +55,7 @@ last), `reading` (characters a second for lines with no voice), `hold_hidden`,
 ```yaml
 title: Definitely a rescue
 number: 2
-shots: ~/screenshots/kc0002
+shots: kc0002                    # instead of the series' folder
 
 views:
   nyah-close: {shot: '094453', who: nyah, focus: [41, 52], zoom: 1.7}
@@ -66,6 +66,17 @@ scenes:
     lines:
       - nyah: Morning, Commander.
 ```
+
+## Pictures
+
+| `shots:` | Reads from |
+|---|---|
+| left out | the config's `shots` folder itself |
+| `kc0002` | `kc0002` in the config's `shots` folder |
+| `./shots` | `shots` in the project |
+| `/full/path`, `~/path` | that folder |
+
+An episode's `shots` replaces the series' one. `--shots DIR` replaces both.
 
 ## Views
 

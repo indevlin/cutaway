@@ -10,6 +10,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'src'))
 
 
+@pytest.fixture(autouse=True)
+def settings(tmp_path, monkeypatch):
+    '''A config file of the test's own.'''
+    for key in ('PROJECTS', 'SHOTS', 'BUILD', 'DIST', 'VOICE_ENV', 'MODELS'):
+        monkeypatch.delenv(f'CUTAWAY_{key}', raising=False)
+    monkeypatch.setenv('CUTAWAY_CONFIG', str(tmp_path / 'config.yaml'))
+    return tmp_path / 'config.yaml'
+
+
 @pytest.fixture(scope='session')
 def font():
     for name in ('DejaVuSans.ttf', 'LiberationSans-Regular.ttf', 'NotoSans-Regular.ttf', 'Arial.ttf'):
@@ -25,7 +34,6 @@ def studio(tmp_path, font, monkeypatch):
     '''studio(scenes, views='', series='') -> Episode, with pictures wide, ada and bob.'''
     from cutaway.model import load
 
-    monkeypatch.delenv('CUTAWAY_SHOTS', raising=False)
     shots = tmp_path / 'shots'
     shots.mkdir()
     for n, name in enumerate(('wide', 'ada', 'bob')):
@@ -41,7 +49,7 @@ def studio(tmp_path, font, monkeypatch):
         root = tmp_path / 'show'
         (root / 'ep1').mkdir(parents=True, exist_ok=True)
         (root / 'series.yaml').write_text(
-            f'shots: ../../shots\nsize: [320, 180]\nfps: 10\nfonts: {{captions: {font}}}\n'
+            f'shots: ../shots\nsize: [320, 180]\nfps: 10\nfonts: {{captions: {font}}}\n'
             "cast:\n  ada: {name: Ada, color: '#f2a6ff'}\n  bob: {name: Bob, face: hidden}\n"
             'credit: {text: ["Made by {title}"]}\n' + series, encoding='utf-8')
         (root / 'ep1' / 'episode.yaml').write_text(
@@ -56,10 +64,13 @@ def studio(tmp_path, font, monkeypatch):
 @pytest.fixture
 def speech_model(tmp_path, monkeypatch):
     '''A voice environment whose model is the one in stubs/.'''
-    py = tmp_path / 'voice-python'
+    from cutaway import config
+
+    py = tmp_path / 'voice-env' / 'bin' / 'python'
+    py.parent.mkdir(parents=True)
     py.write_text(f'#!/bin/sh\nPYTHONPATH={HERE / "stubs"} exec {sys.executable} "$@"\n')
     py.chmod(0o755)
-    monkeypatch.setenv('CUTAWAY_VOICE_PYTHON', str(py))
+    config.store('voice_env', str(tmp_path / 'voice-env'))
     log = tmp_path / 'models.log'
     monkeypatch.setenv('STUB_LOG', str(log))
     return log

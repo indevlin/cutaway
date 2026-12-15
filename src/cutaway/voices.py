@@ -1,4 +1,4 @@
-'''Character voices and the lines they speak.
+'''Character voices and the lines they speak. Voices belong to a project, beside its series.yaml.
 
     voices/nyah/voice.yaml      who she is, in words, and the text of each clip
     voices/nyah/calm.wav        the clip every calm line is spoken from
@@ -21,7 +21,8 @@ from typing import Callable, Optional
 
 import yaml
 
-from .identity import ENV_PREFIX, SLUG
+from . import config
+from .identity import SLUG
 from .model import Episode, EpisodeError, Line, read_yaml
 from .sound import SR, load, save, trim
 
@@ -36,10 +37,13 @@ class VoiceError(RuntimeError):
 
 
 def voice_python() -> Path:
-    '''The Python that has the speech model: $CUTAWAY_VOICE_PYTHON, else the guide's location.'''
-    given = os.environ.get(f'{ENV_PREFIX}_VOICE_PYTHON')
-    base = Path(os.environ.get('XDG_DATA_HOME') or '~/.local/share').expanduser()
-    return Path(given).expanduser() if given else base / SLUG / 'voice' / 'bin' / 'python'
+    '''The Python that has the speech model.'''
+    return config.need('voice_env') / 'bin' / 'python'
+
+
+def worker_env() -> dict[str, str]:
+    models = config.get('models')
+    return {**os.environ, **({'HF_HUB_CACHE': str(models)} if models else {})}
 
 
 def run_worker(task: str, jobs: list[dict], size: str = SIZE) -> list[dict]:
@@ -49,7 +53,7 @@ def run_worker(task: str, jobs: list[dict], size: str = SIZE) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix=f'{SLUG}-') as d:
         order, result = Path(d) / 'jobs.json', Path(d) / 'results.json'
         order.write_text(json.dumps({'task': task, 'size': size, 'jobs': jobs}), encoding='utf-8')
-        p = subprocess.run([str(py), str(WORKER), str(order), str(result)], stdout=subprocess.DEVNULL)
+        p = subprocess.run([str(py), str(WORKER), str(order), str(result)], stdout=subprocess.DEVNULL, env=worker_env())
         done = json.loads(result.read_text(encoding='utf-8')) if result.is_file() else []
         if p.returncode or len(done) < len(jobs):
             raise VoiceError(f'the voice model stopped after {len(done)} of {len(jobs)} (exit {p.returncode}); its message is above')

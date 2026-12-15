@@ -6,7 +6,6 @@ Times are seconds.
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,7 +13,8 @@ from typing import Any, Optional
 
 import yaml
 
-from .identity import ENV_PREFIX
+from . import config
+from .identity import SLUG
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
 
@@ -127,7 +127,7 @@ class Episode:
     cast: dict[str, Person]
     views: dict[str, View]
     scenes: list[Scene]
-    shots: Path
+    shots: Optional[Path]
     size: tuple[int, int] = (1920, 1080)
     fps: int = 30
     captions: str = 'burn'
@@ -142,11 +142,15 @@ class Episode:
 
     @property
     def build(self) -> Path:
-        return self.series_dir / 'build' / self.id
+        return config.output('build', self.series_dir) / self.id
+
+    @property
+    def cutouts(self) -> Path:
+        return config.output('build', self.series_dir) / 'cutouts'
 
     @property
     def dist(self) -> Path:
-        return self.series_dir / 'dist'
+        return config.output('dist', self.series_dir)
 
     @property
     def voices(self) -> Path:
@@ -168,8 +172,13 @@ class Episode:
     def person(self, who: str) -> Person:
         return self.cast[who]
 
+    def pictures(self) -> Path:
+        if self.shots is None:
+            raise EpisodeError(f'no folder of pictures: {SLUG} config set shots FOLDER')
+        return self.shots
+
     def picture(self, tag: str) -> Path:
-        return find_shot(self.shots, tag)
+        return find_shot(self.pictures(), tag)
 
 
 _found: dict[tuple[str, str], Path] = {}
@@ -321,6 +330,20 @@ def find_series(start: Path) -> Optional[Path]:
     return None
 
 
+def shots_folder(named: Any, project: Path) -> Optional[Path]:
+    '''``shots:`` in a file: a folder in the config's shots, or from the project with ./ or ../ in front.'''
+    if named is None:
+        return config.get('shots')
+    named = str(named)
+    p = Path(named).expanduser()
+    if p.is_absolute():
+        return p
+    if named.split('/')[0] in ('.', '..'):
+        return project / p
+    root = config.get('shots')
+    return root / p if root else None
+
+
 def load(where: Path, shots: Optional[Path] = None) -> Episode:
     '''Opens an episode folder or its episode.yaml.'''
     where = Path(where).expanduser().resolve()
@@ -344,12 +367,7 @@ def load(where: Path, shots: Optional[Path] = None) -> Episode:
         for who in v.who:
             if who not in cast:
                 raise EpisodeError(f'view {v.name!r}: nobody in the cast is called {who!r}')
-    folder = shots or os.environ.get(f'{ENV_PREFIX}_SHOTS')
-    if folder:
-        base = Path(folder).expanduser()
-    else:
-        base = Path(str(data.get('shots') or series.get('shots') or 'shots')).expanduser()
-        base = base if base.is_absolute() else path.parent / base
+    base = Path(shots).expanduser() if shots else shots_folder(data.get('shots', series.get('shots')), series_path.parent)
     scenes = [make_scene(s, n, views, cast) for n, s in enumerate(data.get('scenes') or [])]
     if not scenes:
         raise EpisodeError(f'{path}: no scenes')
@@ -363,5 +381,5 @@ def load(where: Path, shots: Optional[Path] = None) -> Episode:
         raise EpisodeError('captions is burn, file or none')
     return Episode(
         path=path, series_path=series_path, title=str(data.get('title', path.parent.name)), number=int(data.get('number', 0)), series=series,
-        cast=cast, views=views, scenes=scenes, shots=base.resolve(), size=tuple(data.get('size', series.get('size', (1920, 1080)))),
+        cast=cast, views=views, scenes=scenes, shots=base.resolve() if base else None, size=tuple(data.get('size', series.get('size', (1920, 1080)))),
         fps=int(data.get('fps', series.get('fps', 30))), captions=captions)
