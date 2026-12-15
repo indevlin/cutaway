@@ -13,10 +13,10 @@ sys.path.insert(0, str(HERE.parent / 'src'))
 @pytest.fixture(autouse=True)
 def settings(tmp_path, monkeypatch):
     '''A config file of the test's own.'''
-    for key in ('PROJECTS', 'SHOTS', 'BUILD', 'DIST', 'VOICE_ENV', 'MODELS'):
+    for key in ('ROOT', 'CACHE', 'MODELS'):
         monkeypatch.delenv(f'CUTAWAY_{key}', raising=False)
-    monkeypatch.setenv('CUTAWAY_CONFIG', str(tmp_path / 'config.yaml'))
-    return tmp_path / 'config.yaml'
+    monkeypatch.setenv('CUTAWAY_HOME', str(tmp_path / 'home'))
+    return tmp_path / 'home' / 'config.yaml'
 
 
 @pytest.fixture(scope='session')
@@ -31,11 +31,13 @@ def font():
 
 @pytest.fixture
 def studio(tmp_path, font, monkeypatch):
-    '''studio(scenes, views='', series='') -> Episode, with pictures wide, ada and bob.'''
+    '''studio(parts, views='', project='') -> Scene, with pictures wide, ada and bob.'''
     from cutaway.model import load
 
-    shots = tmp_path / 'shots'
-    shots.mkdir()
+    root = tmp_path / 'work' / 'projects' / 'show'
+    ep1 = root / 'scenes' / 'ep1'
+    shots = ep1 / 'shots'
+    shots.mkdir(parents=True)
     for n, name in enumerate(('wide', 'ada', 'bob')):
         im = np.zeros((360, 640, 3), np.uint8)
         im[:] = (60 + 40 * n, 70, 120 - 30 * n)
@@ -45,18 +47,16 @@ def studio(tmp_path, font, monkeypatch):
         cv2.rectangle(im, (250, 230), (390, 359), (40, 160, 60), -1)
         cv2.imwrite(str(shots / f'{name}_shot.png'), im)
 
-    def build(scenes, views='', series=''):
-        root = tmp_path / 'show'
-        (root / 'ep1').mkdir(parents=True, exist_ok=True)
-        (root / 'series.yaml').write_text(
-            f'shots: ../shots\nsize: [320, 180]\nfps: 10\nfonts: {{captions: {font}}}\n'
+    def build(parts, views='', project=''):
+        (root / 'project.yaml').write_text(
+            f'name: The show\nsize: [320, 180]\nfps: 10\nfonts: {{captions: {font}}}\n'
             "cast:\n  ada: {name: Ada, color: '#f2a6ff'}\n  bob: {name: Bob, face: hidden}\n"
-            'credit: {text: ["Made by {title}"]}\n' + series, encoding='utf-8')
-        (root / 'ep1' / 'episode.yaml').write_text(
+            + (project if 'cards:' in project else 'cards: {credit: {text: ["Made by {title}"]}}\n' + project), encoding='utf-8')
+        (ep1 / 'scene.yaml').write_text(
             'title: Test\nnumber: 3\nviews:\n  wide: {shot: wide, who: [ada, bob]}\n  ada: {shot: ada, who: ada, zoom: 1.5}\n'
             '  ada2: {shot: ada_shot, who: ada, zoom: 2}\n  bob: {shot: bob, who: bob, zoom: 1.5}\n  table: {shot: wide, focus: [50, 90], zoom: 3}\n'
-            f'{views}scenes:\n{scenes}', encoding='utf-8')
-        return load(root / 'ep1')
+            f'{views}parts:\n{parts}', encoding='utf-8')
+        return load(ep1)
 
     return build
 
@@ -64,13 +64,10 @@ def studio(tmp_path, font, monkeypatch):
 @pytest.fixture
 def speech_model(tmp_path, monkeypatch):
     '''A voice environment whose model is the one in stubs/.'''
-    from cutaway import config
-
-    py = tmp_path / 'voice-env' / 'bin' / 'python'
+    py = tmp_path / 'home' / 'voice' / 'bin' / 'python'
     py.parent.mkdir(parents=True)
     py.write_text(f'#!/bin/sh\nPYTHONPATH={HERE / "stubs"} exec {sys.executable} "$@"\n')
     py.chmod(0o755)
-    config.store('voice_env', str(tmp_path / 'voice-env'))
     log = tmp_path / 'models.log'
     monkeypatch.setenv('STUB_LOG', str(log))
     return log

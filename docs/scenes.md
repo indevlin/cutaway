@@ -1,25 +1,29 @@
-# Episode files
+# Project and scene files
+
+A project has scenes, each one film. A scene is made of parts, in order. Both
+files are YAML.
 
 Places in a picture are percentages of it: `[50, 50]` is the middle, `[0, 0]`
 the top left. Times are seconds.
 
 A line of dialogue that contains `:` `#` `?` or quotes goes in `"quotes"`.
 
-## series.yaml
+## project.yaml
 
-Sits above the episode folders and holds what every episode shares.
+What every scene shares.
 
 ```yaml
 name: Kumo Crew
-shots: kumocrew                  # see Pictures
+subtitle: Honest Work
 size: [1920, 1080]
 fps: 30
 captions: burn                   # burn | file (only the .srt) | none
 
-fonts:                           # .ttf or .otf, from this folder
+fonts:                           # .ttf or .otf
   captions: fonts/captions.ttf
   titles: fonts/titles.ttf
   credits: fonts/credits.ttf
+  sign: fonts/sign.ttf
 
 cast:
   merrick:
@@ -29,7 +33,7 @@ cast:
     filter: helmet               # helmet | radio | tannoy
     scratch: en-us+m3            # placeholder voice
 
-views: {}                        # views any episode can use
+views: {}                        # views any scene can use
 
 pronounce: {CMDR: Commander}     # written: spoken
 
@@ -37,46 +41,68 @@ look: {shake: 4, vignette: 0.42, contrast: 1.0, warmth: 0, lift: 0, caption_size
 pace: {gap: 0.35, hold_seen: 2.8}
 sound: {room: bar, loudness: -16, room_level: 1, voice_level: 1}
 
-title:
-  banner: art/banner.png         # drops in from the top
-  behind: {shot: station}        # a view, blurred
-  text: 'Episode {number}: {title}'
-credit:
-  logo: art/emblem.png
-  text: [A line, Another line]
+cards: {}                        # see Cards
+
+opening:                         # parts that go before every scene's own
+  - {name: opening-sign, card: sign, for: 5, room: none, sounds: [{name: neon, at: 0.5}]}
+  - {name: opening-title, card: title, for: 4.5, room: none}
+closing:                         # and after
+  - {name: closing-credit, card: text, for: 4.4, room: none}
 ```
 
-`pace` also takes `lead`, `tail` (before a scene's first line and after its
+`pace` also takes `lead`, `tail` (before a part's first line and after its
 last), `reading` (characters a second for lines with no voice), `hold_hidden`,
 `shortest` (cut) and `early` (how far a cut leads the speaker).
 
-## episode.yaml
+## scene.yaml
 
 ```yaml
 title: Definitely a rescue
 number: 2
-shots: kc0002                    # instead of the series' folder
 
 views:
   nyah-close: {shot: '094453', who: nyah, focus: [41, 52], zoom: 1.7}
 
-scenes:
-  - name: opening
+parts:
+  - name: first
     view: nyah-close
     lines:
       - nyah: Morning, Commander.
 ```
 
-## Pictures
+A scene can have its own `cards`, `look`, `pace`, `sound`, `fonts` and
+`pronounce`. They're laid over the project's, so only what differs is written.
+Its own `opening` or `closing` replaces the project's; `false` leaves it out.
 
-| `shots:` | Reads from |
-|---|---|
-| left out | the config's `shots` folder itself |
-| `kc0002` | `kc0002` in the config's `shots` folder |
-| `./shots` | `shots` in the project |
-| `/full/path`, `~/path` | that folder |
+## Files
 
-An episode's `shots` replaces the series' one. `--shots DIR` replaces both.
+Pictures are found in the scene's `shots/`, then the project's. Fonts, art and
+sound files are looked for beside scene.yaml, then beside project.yaml.
+
+## Cards
+
+```yaml
+cards:
+  sign:                          # words in lit tube on a wall
+    behind: {shot: wall}         # a view
+    dark: 0.16                   # how much of the wall shows with the sign off
+    lines:
+      - {text: '{name}', color: '#ff4a38', size: 235, y: 35, lit: 0.5}
+      - {text: '{subtitle}', color: '#49d6ff', size: 120, y: 57.5, lit: 1.6, faulty: HONEST}
+  title:                         # the scene's own title
+    behind: {shot: station}      # blurred
+    banner: art/banner.png       # drops in from the top
+    text: '{number}. {title}'
+    size: 110
+  credit:
+    logo: art/emblem.png
+    text: [A line, Another line]
+```
+
+Text can use `{name}`, `{subtitle}`, `{title}` and `{number}` on the sign, and
+`{title}` and `{number}` on the others. `lit` is when a line of the sign comes
+on, and `faulty` names words in it that won't stay lit. A line with no text is
+left off.
 
 ## Views
 
@@ -118,7 +144,7 @@ It works best on someone who stands out from a darker or plainer background.
 Check it with `cutaway still`; if it catches some background, tighten the box
 or draw a mask.
 
-## Scenes
+## Parts
 
 Each has a `name` and one of `view`, `talk` or `card`.
 
@@ -134,11 +160,11 @@ Each has a `name` and one of `view`, `talk` or `card`.
   sounds: []
 ```
 
-Without `for`, a scene lasts as long as its lines. `lead` and `tail` set the
+Without `for`, a part lasts as long as its lines. `lead` and `tail` set the
 silence around them.
 
-`card` is `black`, `title` (from series.yaml) or `text` (the scene's own
-`text:`, else the credit).
+`card` is `black`, `sign`, `title` or `text` (the part's own `text:`, else the
+credit); see Cards.
 
 ### Lines
 
@@ -150,14 +176,14 @@ lines:
     say: Sorry, Commander.                  # spoken differently from the caption
   - nyah: Again, please.
     take: 1                                 # another reading of the same words
-    at: 3.2                                 # seconds into the scene
+    at: 3.2                                 # seconds into the part
     gap: 1.0                                # or a silence before it
   - pause: 1.5
   - sound: glass
   - '*': Docking bay nine is closed.        # the station speaker
 ```
 
-`say: mine.wav` plays a recording of yours from the episode's `lines/` folder.
+`say: mine.wav` plays a recording of yours from the scene's `lines/` folder.
 
 ### Conversations
 
@@ -204,9 +230,9 @@ light: 1                         # a failing lamp
 ### Sound
 
 `room` is the background: `bar`, `hangar`, `cockpit`, `quiet` or `none`.
-`level` and `muffle` change it over a scene, in the same pairs.
+`level` and `muffle` change it over a part, in the same pairs.
 
-`sounds` are names from `cutaway list` or audio files beside the episode:
+`sounds` are names from `cutaway list` or audio files from the scene or the project:
 
 ```yaml
 sounds:
@@ -215,4 +241,4 @@ sounds:
 ```
 
 The room drops under speech by itself, and the finished track is set to the
-series loudness.
+project's loudness.

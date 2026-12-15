@@ -1,7 +1,7 @@
 '''The sound track: rooms, effects, music and voices.
 
 Rooms and effects are synthesised here, the same every time. A sound name that ends in a
-file suffix is read from the episode folder, then from the series folder.
+file suffix is read from the scene folder, then from the project folder.
 '''
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from scipy.signal import butter, fftconvolve, sosfilt
 
 from .camera import keyed
 from .director import Timeline
-from .model import Episode, EpisodeError
+from .model import Scene, SceneError
 
 SR = 48000
 
@@ -296,13 +296,26 @@ def sting():
     return out
 
 
+def neon():
+    '''A sign coming on: the switch, two false starts, then its hum.'''
+    rnd, sec = rng('neon'), 2.6
+    x = np.zeros(int(sec * SR))
+    for at, gain in ((0.0, 0.5), (0.02, 0.5), (0.21, 0.35), (0.43, 1.0)):
+        n = int(0.03 * SR)
+        x[int(at * SR) : int(at * SR) + n] += band(rnd.normal(size=n), 1800, 9000) * fall(0.03, 160)[:n] * gain
+    u = t(sec)[: len(x)]
+    buzz = np.tanh(3 * np.sin(2 * np.pi * 120 * u)) * 0.5 + 0.35 * np.sin(2 * np.pi * 240 * u + 1) + 0.2 * np.sin(2 * np.pi * 1080 * u)
+    gate = np.interp(u, [0, 0.02, 0.07, 0.08, 0.2, 0.21, 0.26, 0.27, 0.42, 0.43, 0.6, 1.4, sec], [0, 0.9, 0.9, 0.05, 0.05, 0.6, 0.6, 0.05, 0.05, 1, 0.6, 0.35, 0])
+    return reverb(band(buzz, 100, 5000) * gate * 0.5 + x, 0.9, 0.25) * 0.10
+
+
 def note():
     return reverb(bell(587.3, 2.2), 1.8, 0.5) * 0.05
 
 
 SOUNDS: dict[str, Callable[[], np.ndarray]] = {
     f.__name__: f
-    for f in (glass, beep, chime, tannoy, heartbeat, heartbeats, ringing, cloth, scrape, thump, snap, whoosh, swell, riser, boom, alarm, sleighbells, sting, note)
+    for f in (glass, beep, chime, tannoy, heartbeat, heartbeats, ringing, cloth, scrape, thump, snap, whoosh, swell, riser, boom, alarm, sleighbells, sting, note, neon)
 }
 
 
@@ -313,7 +326,7 @@ def load(path: Path) -> np.ndarray:
     '''Any audio file, as mono or stereo at the mix rate.'''
     p = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True)
     if p.returncode:
-        raise EpisodeError(f'{path}: {p.stderr.decode(errors="replace").strip().splitlines()[-1:] or "ffmpeg could not read it"}')
+        raise SceneError(f'{path}: {p.stderr.decode(errors="replace").strip().splitlines()[-1:] or "ffmpeg could not read it"}')
     return np.frombuffer(p.stdout, '<f4').reshape(-1, 2).astype(np.float64)
 
 
@@ -335,7 +348,7 @@ def speech(path: Path, how: str = '') -> np.ndarray:
     elif how in ('radio', 'tannoy'):
         x = np.tanh(band(x, 420, 2900) * 9 / max(1e-9, np.abs(x).max())) * 0.4
     elif how:
-        raise EpisodeError(f'no voice filter called {how!r}; there is helmet, radio, tannoy')
+        raise SceneError(f'no voice filter called {how!r}; there is helmet, radio, tannoy')
     active = x[np.abs(x) > 0.02 * np.abs(x).max()]
     x = x * 0.115 / max(1e-9, float(np.sqrt(np.mean(active**2))))
     x = np.tanh(x * 1.4) / 1.4
@@ -343,15 +356,14 @@ def speech(path: Path, how: str = '') -> np.ndarray:
     return reverb(x, 2.0, 0.55) if how == 'tannoy' else reverb(x, 0.5, 0.10)
 
 
-def find(ep: Episode, name: str) -> np.ndarray:
+def find(ep: Scene, name: str) -> np.ndarray:
     if name in SOUNDS:
         return SOUNDS[name]()
     if re.search(r'\.(wav|mp3|ogg|flac|m4a|opus)$', name, re.I):
-        for folder in (ep.path.parent, ep.series_dir):
-            if (folder / name).is_file():
-                return load(folder / name)
-        raise EpisodeError(f'sound {name} is not in {ep.path.parent} or {ep.series_dir}')
-    raise EpisodeError(f'no sound called {name!r}; there is {", ".join(sorted(SOUNDS))}, or give a file name')
+        if ep.file(name).is_file():
+            return load(ep.file(name))
+        raise SceneError(f'sound {name} is not in {ep.path.parent} or {ep.project_dir}')
+    raise SceneError(f'no sound called {name!r}; there is {", ".join(sorted(SOUNDS))}, or give a file name')
 
 
 def curve(points, start: float, end: float, n: int) -> np.ndarray:
@@ -360,23 +372,23 @@ def curve(points, start: float, end: float, n: int) -> np.ndarray:
     return np.interp(np.arange(n) / SR, ticks, values)
 
 
-def mix(ep: Episode, tl: Timeline) -> np.ndarray:
+def mix(ep: Scene, tl: Timeline) -> np.ndarray:
     n = int(tl.end * SR)
     default = ep.option('sound.room', 'quiet')
-    wanted = {str(s.room if s.room is not None else default) for s, _, _ in tl.scenes} - {'none', 'False'}
+    wanted = {str(s.room if s.room is not None else default) for s, _, _ in tl.parts} - {'none', 'False'}
     room = np.zeros((n, 2))
     for name in sorted(wanted):
         if name not in ROOMS:
-            raise EpisodeError(f'no room called {name!r}; there is {", ".join(ROOMS)}, none')
+            raise SceneError(f'no room called {name!r}; there is {", ".join(ROOMS)}, none')
         bed = ROOMS[name](tl.end)[:n]
         gate, clear = np.zeros(n), np.ones(n)
-        for scene, a, b in tl.scenes:
+        for part, a, b in tl.parts:
             i, j = int(a * SR), min(n, int(b * SR))
-            if str(scene.room if scene.room is not None else default) != name or j <= i:
+            if str(part.room if part.room is not None else default) != name or j <= i:
                 continue
-            gate[i:j] = curve(scene.level, a, b, j - i) if scene.level is not None else 1.0
-            if scene.muffle is not None:
-                clear[i:j] = 1 - curve(scene.muffle, a, b, j - i)
+            gate[i:j] = curve(part.level, a, b, j - i) if part.level is not None else 1.0
+            if part.muffle is not None:
+                clear[i:j] = 1 - curve(part.muffle, a, b, j - i)
         k = int(0.12 * SR)
         gate = np.convolve(np.pad(gate, (k // 2, k - k // 2 - 1), mode='edge'), np.ones(k) / k, 'valid') if n > k else gate
         if clear.min() < 1:
@@ -417,8 +429,8 @@ def loudness(x: np.ndarray) -> float:
         return float('-inf')
 
 
-def write(ep: Episode, tl: Timeline, path: Path) -> Path:
-    '''The finished track, at the series loudness with peaks held under full scale.'''
+def write(ep: Scene, tl: Timeline, path: Path) -> Path:
+    '''The finished track, at the project loudness with peaks held under full scale.'''
     x = mix(ep, tl)
     now, want = loudness(x), float(ep.option('sound.loudness', -16))
     if np.isfinite(now):

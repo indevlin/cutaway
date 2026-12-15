@@ -1,6 +1,6 @@
 # Cutaway
 
-Makes films from still pictures. An episode is one text file: which picture,
+Makes films from still pictures. A scene is one text file: which picture,
 where the camera looks, and who says what. Cutaway works out the timing, moves
 the camera, cuts between angles, speaks the lines in each character's own
 voice, adds captions and sound, and writes an .mp4 ready to upload.
@@ -19,39 +19,48 @@ voice, adds captions and sound, and writes an .mp4 ready to upload.
 ```sh
 sudo pacman -S --needed ffmpeg python espeak-ng uv sox
 scripts/install.sh            # the cutaway command
-cutaway config set projects FOLDER shots FOLDER
+cutaway config set root ~/cutaway
 cutaway doctor
 ```
 
 Character voices need a speech model as well: [docs/voices.md](docs/voices.md).
 
-## Projects
+## Where things are
 
-A project is a folder with a `series.yaml`. Everything that belongs to a film is
-in it: the cast, its voices, its fonts and art, and a folder for each episode.
+```
+~/cutaway/                        the root: your work
+  voices/                         voices any project can use
+  projects/PROJECT/
+    project.yaml  voices/  shots/  art/  fonts/
+    scenes/SCENE/
+      scene.yaml  shots/  lines/
+      render/                     the finished film
+
+~/.local/share/cutaway/           the application's own files
+  config.yaml  app/  voice/  models/
+  cache/                          everything that can be made again
+```
+
 Nothing about a project goes in this repository.
 
-The config file, `~/.config/cutaway/config.yaml`, says where projects,
-screenshots and output are: [docs/usage.md](docs/usage.md#config).
-
-## A first episode
+## A first scene
 
 ```sh
-cutaway new kumocrew/kc0002 'Definitely a rescue'    # in the projects folder
-cd "$(cutaway config get projects)/kumocrew"
+cutaway new kumocrew/kc0002 'Definitely a rescue'
+cp PICTURES ~/cutaway/projects/kumocrew/scenes/kc0002/shots/
 cutaway frame kc0002              # click on shots to make views
-$EDITOR kc0002/episode.yaml
+$EDITOR ~/cutaway/projects/kumocrew/scenes/kc0002/scene.yaml
 cutaway board kc0002              # every cut on one sheet
 cutaway speak kc0002              # generate the lines
 cutaway render kc0002 --draft     # half size, quickly
-cutaway render kc0002             # dist/kc0002.mp4, .srt and a transcript
+cutaway render kc0002             # render/kc0002.mp4, .srt and a transcript
 ```
 
 ## Documentation
 
-- [docs/episodes.md](docs/episodes.md): series.yaml and episode.yaml, in full
+- [docs/scenes.md](docs/scenes.md): project.yaml and scene.yaml, in full
 - [docs/voices.md](docs/voices.md): setting up and using character voices
-- [docs/usage.md](docs/usage.md): the commands
+- [docs/usage.md](docs/usage.md): the commands, the folders and the config
 - [docs/todo.md](docs/todo.md)
 
 ## Tests

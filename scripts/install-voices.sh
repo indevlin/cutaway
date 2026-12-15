@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the speech environment in the config's voice_env, and downloads the models to its models.
+# Makes the speech environment in ~/.local/share/cutaway/voice, and downloads the models beside it.
 #
 #   scripts/install-voices.sh             everything
 #   scripts/install-voices.sh --no-models the environment only; models arrive on first use
@@ -20,9 +20,9 @@ command -v uv >/dev/null || { echo 'uv not found' >&2; exit 1; }
 CUTAWAY=$(command -v cutaway || true)
 [ -n "$CUTAWAY" ] || CUTAWAY="$HOME/.local/bin/cutaway"
 [ -x "$CUTAWAY" ] || { echo 'cutaway not found; run scripts/install.sh first' >&2; exit 1; }
-ENV=$("$CUTAWAY" config get voice_env) || { echo 'voice_env is not set: cutaway config set voice_env FOLDER' >&2; exit 1; }
-CACHE=$("$CUTAWAY" config get models) || CACHE=''
-[ -z "$CACHE" ] || export HF_HUB_CACHE="$CACHE"
+ENV=$("$CUTAWAY" config get home)/voice
+HF_HOME=$("$CUTAWAY" config get models)
+export HF_HOME
 [ -x "$ENV/bin/python" ] || uv venv --python 3.12 "$ENV"
 UV_HTTP_TIMEOUT=600 uv pip install --python "$ENV/bin/python" -r "$ROOT/scripts/voice-requirements.txt"
 

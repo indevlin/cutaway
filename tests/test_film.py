@@ -9,7 +9,7 @@ import pytest
 from cutaway import sound, voices
 from cutaway.cli import main
 from cutaway.director import timeline
-from cutaway.model import EpisodeError, find_shot
+from cutaway.model import SceneError, find_shot
 from cutaway.picture import EFFECTS
 from cutaway.render import render, still
 from cutaway.voices import Voice, VoiceError
@@ -65,7 +65,7 @@ def test_every_effect_draws(studio):
         shades = [still(ep, tl, t).mean() for t in (0.0, 2.0, 3.9)]
         assert max(shades) > 5
     ep = studio('  - {name: a, view: ada, effect: wobble, for: 1}\n')
-    with pytest.raises(EpisodeError, match='no effect called'):
+    with pytest.raises(SceneError, match='no effect called'):
         still(ep, timeline(ep), 0.5)
 
 
@@ -76,7 +76,7 @@ def test_a_cutout_moves_against_its_background(studio):
     a, b = (still(ep, tl, t) for t in (0.1, 3.8))
     assert np.abs(a.astype(int) - b)[60:100, 110:210].mean() > 2
     assert np.abs(a.astype(int) - b)[:30, :60].mean() < 1
-    mask = cv2.imread(str(next((ep.series_dir / 'build' / 'cutouts').glob('*-mask.png'))), 0)
+    mask = cv2.imread(str(next(ep.cutouts.glob('*-mask.png'))), 0)
     assert mask[170, 320] == 255 and mask[300, 320] == 255 and mask[20, 20] == 0
 
 
@@ -85,11 +85,11 @@ def test_shots_are_found_by_part_of_their_name(studio, tmp_path):
     folder.mkdir()
     for name in ('bar_1.png', 'bar_2.png', 'bar.png'):
         cv2.imwrite(str(folder / name), np.zeros((4, 4, 3), np.uint8))
-    assert find_shot(folder, 'bar').name == 'bar.png' and find_shot(folder, '_2').name == 'bar_2.png'
-    with pytest.raises(EpisodeError, match='2 pictures'):
-        find_shot(folder, 'bar_')
-    with pytest.raises(EpisodeError, match='no picture'):
-        find_shot(folder, 'ship')
+    assert find_shot([tmp_path / 'none', folder], 'bar').name == 'bar.png' and find_shot([tmp_path / 'none', folder], '_2').name == 'bar_2.png'
+    with pytest.raises(SceneError, match='2 pictures'):
+        find_shot([tmp_path / 'none', folder], 'bar_')
+    with pytest.raises(SceneError, match='no picture'):
+        find_shot([tmp_path / 'none', folder], 'ship')
 
 
 def test_every_sound_and_room_is_usable():
@@ -102,7 +102,7 @@ def test_every_sound_and_room_is_usable():
 
 
 def test_loudness_and_peaks(studio, tmp_path):
-    ep = studio('  - {name: a, card: black, for: 5, room: bar, sounds: [boom]}\n', series='sound: {loudness: -18}\n')
+    ep = studio('  - {name: a, card: black, for: 5, room: bar, sounds: [boom]}\n', project='sound: {loudness: -18}\n')
     tl = timeline(ep)
     x = sound.load(sound.write(ep, tl, tmp_path / 's.wav'))
     assert abs(sound.loudness(x) + 18) < 1.5 and np.abs(x).max() <= 0.9
@@ -114,14 +114,14 @@ LINES = '  - name: a\n    view: ada\n    lines:\n      - ada: CMDR Hello.\n     
 
 
 def describe(ep, moods="{calm: {text: 'The quick brown fox.'}, cross: {text: 'Get off my lawn, I said.', style: Cross.}}"):
-    folder = ep.voices / 'ada'
+    folder = ep.project_dir / 'voices' / 'ada'
     folder.mkdir(parents=True)
     (folder / 'voice.yaml').write_text(f'description: A voice.\nmoods: {moods}\n')
     return Voice(folder)
 
 
 def test_voices_from_description_to_film(studio, speech_model, capfd):
-    ep = studio(LINES, series='pronounce: {CMDR: Commander}\n')
+    ep = studio(LINES, project='pronounce: {CMDR: Commander}\n')
     v = describe(ep)
     with pytest.raises(VoiceError, match='calm clip first'):
         voices.audition(v, 'cross', 'x', 1, 1)
@@ -143,7 +143,7 @@ def test_voices_from_description_to_film(studio, speech_model, capfd):
     assert [bool(s.voice) for s in tl.spoken] == [True, True, True, False]
     assert np.abs(sound.mix(ep, tl)).max() > 0.05
 
-    ep2 = studio(LINES.replace('Stop that.', 'Stop it now.'), series='pronounce: {CMDR: Commander}\n')
+    ep2 = studio(LINES.replace('Stop that.', 'Stop it now.'), project='pronounce: {CMDR: Commander}\n')
     assert len(voices.missing(ep2)[0]) == 1
     assert [p.suffix for p in voices.prune(ep2)] == ['.wav'] and len(list(ep2.takes.glob('*.wav'))) == 2
 
@@ -172,16 +172,14 @@ def test_a_recording_can_be_a_voice_or_a_line(studio, tmp_path):
         voices.keep(v, 'calm', str(wav), 'Short.')
 
 
-def test_a_failed_model_says_so(studio, speech_model, tmp_path, monkeypatch):
+def test_a_failed_model_says_so(studio, speech_model):
     ep = studio(LINES)
     v = describe(ep)
-    monkeypatch.setenv('CUTAWAY_VOICE_ENV', '/nowhere')
+    py = voices.voice_python()
+    py.unlink()
     with pytest.raises(VoiceError, match='docs/voices.md'):
         voices.audition(v, 'calm', 'x', 1, 1)
-    broken = tmp_path / 'broken' / 'bin' / 'python'
-    broken.parent.mkdir(parents=True)
-    broken.symlink_to(shutil.which('false'))
-    monkeypatch.setenv('CUTAWAY_VOICE_ENV', str(tmp_path / 'broken'))
+    py.symlink_to(shutil.which('false'))
     with pytest.raises(VoiceError, match='stopped after 0 of 1'):
         voices.audition(v, 'calm', 'x', 1, 1)
 
@@ -193,8 +191,23 @@ def test_voice_filters(tmp_path):
     for how in ('helmet', 'radio', 'tannoy'):
         x = sound.speech(wav, how)
         assert np.isfinite(x).all() and np.abs(x).max() < 1.2 and not np.allclose(x[: len(plain)][:1000], plain[:1000])
-    with pytest.raises(EpisodeError, match='no voice filter'):
+    with pytest.raises(SceneError, match='no voice filter'):
         sound.speech(wav, 'underwater')
+
+
+def test_the_sign_lights_up(studio):
+    sign = '''cards: {sign: {lines: [{text: "{name}", lit: 0.5}, {text: "GOOD SIGN", faulty: GOOD, color: "#00ff00", lit: 1, size: 120}, {text: ""}]}}\n'''
+    ep = studio('  - {name: a, card: sign, for: 6}\n', project=sign)
+    tl = timeline(ep)
+    off, name, both, sagging = (still(ep, tl, t).astype(int) for t in (0.45, 1.4, 2.2, 3.1))
+    assert off.mean() < name.mean() < both.mean()
+    left, right = both[100:130, 60:150], both[100:130, 170:260]
+    assert left[..., 1].max() > 200 and right[..., 1].max() > 200
+    assert sagging[100:130, 60:150, 1].max() < 120 and sagging[100:130, 170:260, 1].max() > 200
+    for wrong, says in (('lines: [{text: A, on: 1}]', 'unknown True'), ('lines: [{text: A, color: red}]', 'not a colour')):
+        ep = studio('  - {name: a, card: sign, for: 6}\n', project='cards: {sign: {' + wrong + '}}\n')
+        with pytest.raises(SceneError, match=says):
+            still(ep, timeline(ep), 1)
 
 
 # ── commands ────────────────────────────────────────────────────────────────────────────
@@ -202,16 +215,16 @@ def test_voice_filters(tmp_path):
 
 def test_commands(studio, tmp_path, capsys, monkeypatch):
     ep = studio(FILM)
-    monkeypatch.chdir(ep.series_dir)
+    monkeypatch.chdir(ep.project_dir)
     assert main(['plan', 'ep1']) == 0 and 'Goodbye then.' in capsys.readouterr().out
     assert main(['check', 'ep1']) == 1 and 'no voice yet for Ada (calm), Bob (calm)' in capsys.readouterr().err
     assert main(['board', 'ep1', '--no-open']) == 0 and (ep.build / 'storyboard.jpg').is_file()
     assert main(['still', 'ep1', '2', str(tmp_path / 'x.png')]) == 0 and cv2.imread(str(tmp_path / 'x.png')).shape == (180, 320, 3)
     assert main(['frame', 'ep1', '--no-open']) == 0 and 'ada_shot.png' in (ep.build / 'framing.html').read_text()
-    assert main(['new', 'ep2', 'The next one']) == 0 and 'number: 4' in (ep.series_dir / 'ep2/episode.yaml').read_text()
+    assert main(['new', 'ep2', 'The next one']) == 0 and 'number: 4' in (ep.project_dir / 'scenes/ep2/scene.yaml').read_text()
     assert main(['new', 'ep2', 'Again']) == 1
     assert main(['plan', 'ep2']) == 0
-    assert main(['render', 'ep1', '--draft', '--jobs', '1']) == 0 and (ep.dist / 'ep1-draft.mp4').is_file()
+    assert main(['render', 'ep1', '--draft', '--jobs', '1']) == 0 and (ep.build / 'draft.mp4').is_file() and not ep.finished.exists()
     assert main(['render', 'nothing']) == 1
     assert main(['voice', 'list']) == 0
 

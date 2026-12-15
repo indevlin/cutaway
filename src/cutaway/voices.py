@@ -1,10 +1,11 @@
-'''Character voices and the lines they speak. Voices belong to a project, beside its series.yaml.
+'''Character voices and the lines they speak. A voice is in its project's voices/, or in the
+root's voices/ where every project can use it; a project's own comes first.
 
     voices/nyah/voice.yaml      who she is, in words, and the text of each clip
     voices/nyah/calm.wav        the clip every calm line is spoken from
     voices/nyah/annoyed.wav     the same voice in another mood
 
-Spoken lines are kept in the episode's lines/ folder, named by what went into them, so a
+Spoken lines are kept in the scene's lines/ folder, named by what went into them, so a
 line is only made again when its words, mood, take or clip change.
 '''
 
@@ -23,7 +24,7 @@ import yaml
 
 from . import config
 from .identity import SLUG
-from .model import Episode, EpisodeError, Line, read_yaml
+from .model import Scene, SceneError, Line, read_yaml
 from .sound import SR, load, save, trim
 
 WORKER = Path(__file__).resolve().parent / 'voice_worker.py'
@@ -38,12 +39,11 @@ class VoiceError(RuntimeError):
 
 def voice_python() -> Path:
     '''The Python that has the speech model.'''
-    return config.need('voice_env') / 'bin' / 'python'
+    return config.voice_env() / 'bin' / 'python'
 
 
 def worker_env() -> dict[str, str]:
-    models = config.get('models')
-    return {**os.environ, **({'HF_HUB_CACHE': str(models)} if models else {})}
+    return {**os.environ, 'HF_HOME': str(config.get('models'))}
 
 
 def run_worker(task: str, jobs: list[dict], size: str = SIZE) -> list[dict]:
@@ -88,7 +88,10 @@ class Voice:
 
 
 def auditions(voice: Voice, mood: str) -> Path:
-    return voice.folder / 'auditions' / mood
+    '''Candidates are kept in the cache, until one is kept for good.'''
+    shared = voice.folder.parent == config.shared_voices()
+    owner = 'voices' if shared else Path(voice.folder.parent.parent.name) / 'auditions'
+    return config.cache() / owner / voice.id / mood
 
 
 def audition(voice: Voice, mood: str, text: str, count: int, seed: int, style: str = '') -> list[dict]:
@@ -141,8 +144,8 @@ def keep(voice: Voice, mood: str, pick: str, text: str = '') -> Path:
 # ── lines ───────────────────────────────────────────────────────────────────────────────
 
 
-def spoken_text(ep: Episode, line: Line) -> str:
-    '''The words as they should sound: ``say``, else the caption with series.yaml pronounce applied.'''
+def spoken_text(ep: Scene, line: Line) -> str:
+    '''The words as they should sound: ``say``, else the caption with project.yaml pronounce applied.'''
     if line.say:
         return line.say
     text = line.text
@@ -155,9 +158,9 @@ def mood_of(voice: Voice, line: Line) -> str:
     return line.mood or HOME_MOOD
 
 
-def line_path(ep: Episode, line: Line) -> Optional[Path]:
+def line_path(ep: Scene, line: Line) -> Optional[Path]:
     '''Where this line's recording is or will be; None for a character with no voice.'''
-    voice = Voice(ep.voices / voice_id(line.who))
+    voice = Voice(ep.voice(voice_id(line.who)))
     mood = mood_of(voice, line)
     if not voice.ready(mood):
         return None
@@ -166,22 +169,22 @@ def line_path(ep: Episode, line: Line) -> Optional[Path]:
     return ep.takes / f'{voice_id(line.who)}-{h.hexdigest()[:12]}.wav'
 
 
-def scratch_path(ep: Episode, line: Line) -> Path:
+def scratch_path(ep: Scene, line: Line) -> Path:
     h = hashlib.sha1(json.dumps([ep.person(line.who).scratch, spoken_text(ep, line)]).encode()).hexdigest()[:12]
     return ep.build / 'scratch' / f'{voice_id(line.who)}-{h}.wav'
 
 
-def own_recording(ep: Episode, line: Line) -> Optional[Path]:
+def own_recording(ep: Scene, line: Line) -> Optional[Path]:
     '''lines/NAME.wav given as the line's ``say: NAME.wav``.'''
     if line.say.lower().endswith(('.wav', '.flac', '.mp3')):
         p = ep.takes / line.say
         if not p.is_file():
-            raise EpisodeError(f'{p} not found')
+            raise SceneError(f'{p} not found')
         return p
     return None
 
 
-def lookup(ep: Episode, scratch: bool = False) -> Callable[[Line], Optional[tuple[str, float]]]:
+def lookup(ep: Scene, scratch: bool = False) -> Callable[[Line], Optional[tuple[str, float]]]:
     lengths: dict[Path, float] = {}
 
     def find(line: Line) -> Optional[tuple[str, float]]:
@@ -197,11 +200,11 @@ def lookup(ep: Episode, scratch: bool = False) -> Callable[[Line], Optional[tupl
     return find
 
 
-def all_lines(ep: Episode) -> list[Line]:
-    return [line for scene in ep.scenes for line in scene.lines]
+def all_lines(ep: Scene) -> list[Line]:
+    return [line for part in ep.parts for line in part.lines]
 
 
-def missing(ep: Episode) -> tuple[list[tuple[Line, Path]], list[Line]]:
+def missing(ep: Scene) -> tuple[list[tuple[Line, Path]], list[Line]]:
     '''Lines to generate, and lines whose character or mood has no voice.'''
     todo, silent, seen = [], [], set()
     for line in all_lines(ep):
@@ -216,7 +219,7 @@ def missing(ep: Episode) -> tuple[list[tuple[Line, Path]], list[Line]]:
     return todo, silent
 
 
-def speak(ep: Episode, tries: int = 4, match: float = MATCH) -> list[dict]:
+def speak(ep: Scene, tries: int = 4, match: float = MATCH) -> list[dict]:
     '''Generates the missing lines and records how well each matches its voice.'''
     todo, _ = missing(ep)
     if not todo:
@@ -224,7 +227,7 @@ def speak(ep: Episode, tries: int = 4, match: float = MATCH) -> list[dict]:
     ep.takes.mkdir(exist_ok=True)
     by_size: dict[str, list[dict]] = {}
     for line, path in todo:
-        voice = Voice(ep.voices / voice_id(line.who))
+        voice = Voice(ep.voice(voice_id(line.who)))
         mood = mood_of(voice, line)
         job = {'ref': str(voice.clip(mood)), 'ref_text': voice.moods[mood]['text'], 'home': str(voice.clip(HOME_MOOD if voice.ready() else mood)),
                'text': spoken_text(ep, line), 'language': voice.data.get('language', 'English'), 'seed': 7 + line.take, 'tries': tries, 'match': match, 'out': str(path)}
@@ -241,8 +244,8 @@ def speak(ep: Episode, tries: int = 4, match: float = MATCH) -> list[dict]:
     return done
 
 
-def prune(ep: Episode) -> list[Path]:
-    '''Deletes generated lines the episode no longer uses.'''
+def prune(ep: Scene) -> list[Path]:
+    '''Deletes generated lines the scene no longer uses.'''
     used = {p for p in (line_path(ep, line) for line in all_lines(ep)) if p}
     book = ep.takes / 'lines.json'
     notes = json.loads(book.read_text(encoding='utf-8')) if book.is_file() else {}
@@ -255,7 +258,7 @@ def prune(ep: Episode) -> list[Path]:
     return gone
 
 
-def make_scratch(ep: Episode) -> int:
+def make_scratch(ep: Scene) -> int:
     '''Placeholder speech for every line without a voice, for timing.'''
     if not shutil.which('espeak-ng'):
         raise VoiceError('scratch voices need espeak-ng')

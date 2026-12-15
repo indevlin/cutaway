@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .model import Cutout, EpisodeError
+from .model import Cutout, SceneError
 
 
 def key(shot: Path, c: Cutout, mask: Path | None) -> str:
@@ -25,7 +25,7 @@ def subject(im: np.ndarray, box: tuple[float, float, float, float]) -> np.ndarra
     h, w = im.shape[:2]
     x0, y0, x1, y1 = (int(round(v)) for v in (box[0] * w / 100, box[1] * h / 100, box[2] * w / 100, box[3] * h / 100))
     if x1 - x0 < 20 or y1 - y0 < 20:
-        raise EpisodeError(f'cutout box {list(box)} is too small')
+        raise SceneError(f'cutout box {list(box)} is too small')
     k = min(1.0, 960 / w)
     small = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
     mask = np.full(small.shape[:2], cv2.GC_BGD, np.uint8)
@@ -34,7 +34,7 @@ def subject(im: np.ndarray, box: tuple[float, float, float, float]) -> np.ndarra
     a = np.where((mask == 1) | (mask == 3), 255, 0).astype(np.uint8)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(a)
     if count < 2:
-        raise EpisodeError(f'nothing stands out inside cutout box {list(box)}; move the box, or give a mask picture')
+        raise SceneError(f'nothing stands out inside cutout box {list(box)}; move the box, or give a mask picture')
     a = np.where(labels == 1 + np.argmax(stats[1:, 4]), 255, 0).astype(np.uint8)
     a = cv2.morphologyEx(a, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     a = cv2.resize(a, (w, h), interpolation=cv2.INTER_CUBIC)
@@ -52,7 +52,7 @@ def layers(shot: Path, c: Cutout, mask: Path | None, cache: Path) -> tuple[Path,
     if mask:
         a = cv2.imread(str(mask), cv2.IMREAD_UNCHANGED)
         if a is None:
-            raise EpisodeError(f'{mask} is not a picture')
+            raise SceneError(f'{mask} is not a picture')
         a = a[..., 3] if a.ndim == 3 and a.shape[2] == 4 else a[..., 0] if a.ndim == 3 else a
         a = cv2.resize(a, (im.shape[1], im.shape[0])) if a.shape != im.shape[:2] else a
     else:

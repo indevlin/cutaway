@@ -8,7 +8,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from .model import EpisodeError, View
+from .model import SceneError, View
 
 MOVES = ('hold', 'drift', 'push', 'pull', 'pan-left', 'pan-right', 'tilt-up', 'tilt-down', 'snap')
 
@@ -39,7 +39,7 @@ def keyed(points: Any, t: float, length: float = 0.0) -> float:
     for when, value in points:
         if isinstance(when, str):
             if not when.startswith('end'):
-                raise EpisodeError(f'{when!r} is not a time (use seconds, or end-0.5)')
+                raise SceneError(f'{when!r} is not a time (use seconds, or end-0.5)')
             when = length + float(when[3:] or 0)
         pts.append((float(when), float(value)))
     if t <= pts[0][0]:
@@ -77,7 +77,7 @@ def place(view: View, s: float, length: float) -> tuple[float, float, float, flo
                 tracks[key].append([when, state[key]])
         return tuple(keyed(tracks[key], s, length) for key in ('x', 'y', 'zoom', 'roll'))
     if move not in MOVES:
-        raise EpisodeError(f'view {view.name!r}: no move called {move!r}; there is {", ".join(MOVES)}')
+        raise SceneError(f'view {view.name!r}: no move called {move!r}; there is {", ".join(MOVES)}')
     travel = 1.9 * min(length, 8.0) * k / z  # percent of the picture
     if move == 'push':
         z *= 1 + 0.026 * min(length, 10.0) * k * u

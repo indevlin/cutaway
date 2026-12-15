@@ -6,7 +6,7 @@ import html
 import json
 from pathlib import Path
 
-from .model import IMAGES, EpisodeError
+from .model import SceneError
 
 PAGE = r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -47,7 +47,7 @@ PAGE = r'''<!doctype html>
   <label for="zoom">Zoom <output id="zoomOut"></output></label><input id="zoom" type="range" min="1" max="6" step="0.05" value="1">
   <label for="roll">Roll <output id="rollOut"></output></label><input id="roll" type="range" min="-30" max="30" step="0.5" value="0">
   <label for="move">Move</label><select id="move"><option value="">chosen for me</option>%(moves)s</select>
-  <label for="yaml">For views: in episode.yaml</label><textarea id="yaml" readonly></textarea>
+  <label for="yaml">For views: in scene.yaml</label><textarea id="yaml" readonly></textarea>
   <div class="row"><button id="copy">Copy</button><button id="noBox" class="plain">Clear cut-out box</button></div>
   <p style="margin-top:14px">Click to aim. Scroll to zoom. Hold Shift and drag around a person to lift them off the background.</p>
 </aside>
@@ -122,14 +122,13 @@ if (SHOTS.length) open(SHOTS[0], SHOTS[0].button);
 '''
 
 
-def write(shots: Path, out: Path, size: tuple[int, int] = (1920, 1080)) -> Path:
+def write(files: list[Path], title: str, out: Path, size: tuple[int, int] = (1920, 1080)) -> Path:
     from .camera import MOVES
 
-    files = sorted(p for p in shots.glob('*') if p.suffix.lower() in IMAGES) if shots.is_dir() else []
     if not files:
-        raise EpisodeError(f'no pictures in {shots}')
+        raise SceneError('no pictures there')
     items = json.dumps([{'name': p.name, 'url': p.as_uri()} for p in files]).replace('</', '<\\/')
     moves = ''.join(f'<option>{m}</option>' for m in MOVES)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(PAGE % {'title': html.escape(shots.name), 'shots': items, 'w': size[0], 'h': size[1], 'moves': moves}, encoding='utf-8')
+    out.write_text(PAGE % {'title': html.escape(title), 'shots': items, 'w': size[0], 'h': size[1], 'moves': moves}, encoding='utf-8')
     return out

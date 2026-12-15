@@ -1,7 +1,15 @@
-'''The config file: where projects, pictures, output and the speech model are.
+'''Where everything is.
 
-$CUTAWAY_CONFIG, else cutaway/config.yaml in $XDG_CONFIG_HOME or ~/.config. An environment
-variable named for a key (CUTAWAY_PROJECTS, CUTAWAY_SHOTS...) wins over the file.
+    ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME
+      config.yaml
+      app/  voice/  models/     Python environments and the speech models
+      cache/PROJECT/SCENE/      everything that can be made again
+    ROOT/                       your work: the config's root
+      voices/NAME/              voices any project can use
+      projects/PROJECT/         project.yaml, voices/, shots/, art/, fonts/
+        scenes/SCENE/           scene.yaml, shots/, lines/, masks/, render/
+
+An environment variable named for a setting, such as CUTAWAY_ROOT, wins over the file.
 '''
 
 from __future__ import annotations
@@ -15,26 +23,25 @@ import yaml
 
 from .identity import ENV_PREFIX, NAME, SLUG
 
-#: key: (default, what it holds)
+#: setting: (default, what it holds)
 KEYS: dict[str, tuple[str, str]] = {
-    'projects': ('', 'Video projects. A project is a folder with a series.yaml; it holds its own voices/ and episodes.'),
-    'shots': ('', 'Screenshots. A "shots: NAME" line in a series or episode is a folder in here.'),
-    'build': ('build', 'Drawn cuts. A plain name is a folder in each project; a full path gets a folder for each project.'),
-    'dist': ('dist', 'Finished films, placed the same way.'),
-    'voice_env': ('', "The speech model's Python environment."),
-    'models': ('', "The speech models. Empty: Hugging Face's own cache."),
+    'root': ('', 'Your work: projects/ and voices/ are in here.'),
+    'cache': ('cache', 'Everything that can be made again. A plain name is a folder beside this file.'),
+    'models': ('models', 'The speech models, placed the same way.'),
 }
-IN_PROJECT = ('build', 'dist')
 
 
 class ConfigError(ValueError):
     pass
 
 
+def home() -> Path:
+    given = os.environ.get(f'{ENV_PREFIX}_HOME')
+    return Path(given).expanduser() if given else Path(os.environ.get('XDG_DATA_HOME') or '~/.local/share').expanduser() / SLUG
+
+
 def path() -> Path:
-    given = os.environ.get(f'{ENV_PREFIX}_CONFIG')
-    base = Path(os.environ.get('XDG_CONFIG_HOME') or '~/.config').expanduser()
-    return Path(given).expanduser() if given else base / SLUG / 'config.yaml'
+    return home() / 'config.yaml'
 
 
 def template() -> str:
@@ -75,21 +82,40 @@ def lookup(key: str) -> tuple[str, str]:
 
 
 def get(key: str) -> Optional[Path]:
-    '''The setting as a path, or None when it isn't set.'''
+    '''The setting as a full path, or None when it isn't set.'''
     value, source = lookup(key)
     if not value:
         return None
     p = Path(os.path.expandvars(value)).expanduser()
-    if not p.is_absolute() and key not in IN_PROJECT:
-        raise ConfigError(f'{key} is {value!r} ({source}); it needs a full path')
+    if not p.is_absolute():
+        if not KEYS[key][0]:
+            raise ConfigError(f'{key} is {value!r} ({source}); it needs a full path')
+        p = home() / p
     return p
 
 
-def need(key: str) -> Path:
-    p = get(key)
+def root() -> Path:
+    p = get('root')
     if p is None:
-        raise ConfigError(f'{key} is not set: {SLUG} config set {key} FOLDER')
+        raise ConfigError(f'root is not set: {SLUG} config set root FOLDER')
     return p
+
+
+def projects() -> Path:
+    return root() / 'projects'
+
+
+def shared_voices() -> Optional[Path]:
+    p = get('root')
+    return p / 'voices' if p else None
+
+
+def cache() -> Path:
+    return get('cache')
+
+
+def voice_env() -> Path:
+    return home() / 'voice'
 
 
 def store(key: str, value: str) -> Path:
@@ -98,7 +124,7 @@ def store(key: str, value: str) -> Path:
     read()
     p = path()
     text = p.read_text(encoding='utf-8') if p.is_file() else template()
-    if value and key not in IN_PROJECT and not value.startswith(('~', '$')):
+    if value and not KEYS[key][0] and not value.startswith(('~', '$')):
         value = str(Path(value).absolute())
     line = f'{key}:' + (' ' + yaml.safe_dump(value, width=10**6, allow_unicode=True).splitlines()[0] if value else '')
     text, n = re.subn(rf'^{key}[ \t]*:.*$', lambda _: line, text, count=1, flags=re.M)
@@ -107,18 +133,3 @@ def store(key: str, value: str) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding='utf-8')
     return p
-
-
-def project_name(folder: Path) -> Path:
-    '''A project's place in the projects folder, or just its folder name when it's kept elsewhere.'''
-    root = get('projects')
-    try:
-        return folder.relative_to(root.resolve()) if root and folder != root.resolve() else Path(folder.name)
-    except ValueError:
-        return Path(folder.name)
-
-
-def output(key: str, project: Path) -> Path:
-    '''The build or dist folder for a project.'''
-    p = need(key)
-    return p / project_name(project) if p.is_absolute() else project / p

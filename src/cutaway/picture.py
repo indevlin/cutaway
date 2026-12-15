@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 from functools import lru_cache
-from pathlib import Path
 from typing import Optional
 
 import cv2
@@ -14,14 +13,15 @@ from PIL import Image, ImageDraw, ImageFont
 from . import cutout
 from .camera import ease, hand, keyed, look, matrix, place
 from .director import Cut, Spoken
-from .model import Episode, EpisodeError, View
+from .model import Scene, SceneError, View, make_view
+from .sign import MARGIN, Sign
 
 
 @lru_cache(maxsize=24)
 def read(path: str) -> np.ndarray:
     im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if im is None:
-        raise EpisodeError(f'{path} is not a picture')
+        raise SceneError(f'{path} is not a picture')
     if im.dtype != np.uint8:
         im = cv2.convertScaleAbs(im, alpha=1 / 257)
     return im
@@ -43,7 +43,7 @@ def dim(im: np.ndarray, k: float) -> np.ndarray:
     return im if 0.999 <= k <= 1.001 else cv2.convertScaleAbs(im, alpha=max(0.0, k))
 
 
-#: Effects as keyed values, in seconds into the scene.
+#: Effects as keyed values, in seconds into the part.
 EFFECTS = {
     'wake': {
         'eyes': [[0.2, 0], [0.7, 0.22], [1.0, 0.02], [1.5, 0.03], [2.1, 0.5], [2.7, 0.05], [3.1, 0.04], [3.8, 0.62], [4.2, 0.5], [5.0, 1.1]],
@@ -73,9 +73,9 @@ EFFECTS = {
 
 
 class Painter:
-    '''Draws an episode's frames. One per process.'''
+    '''Draws a scene's frames. One per process.'''
 
-    def __init__(self, ep: Episode, scale: float = 1.0, captions: Optional[bool] = None):
+    def __init__(self, ep: Scene, scale: float = 1.0, captions: Optional[bool] = None):
         self.ep = ep
         self.size = (int(ep.size[0] * scale) // 2 * 2, int(ep.size[1] * scale) // 2 * 2)
         self.k = self.size[1] / 1080  # output pixels for each one at 1080p
@@ -92,7 +92,7 @@ class Painter:
     # ── pictures ──────────────────────────────────────────────────────────────────────
 
     def _grade(self) -> Optional[np.ndarray]:
-        '''series.yaml look: contrast, warmth (-1 to 1) and lift, as one lookup table.'''
+        '''project.yaml look: contrast, warmth (-1 to 1) and lift, as one lookup table.'''
         contrast, warmth, lift = (float(self.ep.option(f'look.{k}', d)) for k, d in (('contrast', 1.0), ('warmth', 0.0), ('lift', 0.0)))
         if contrast == 1 and not warmth and not lift:
             return None
@@ -170,11 +170,10 @@ class Painter:
     def font(self, which: str) -> str:
         path = self.ep.option(f'fonts.{which}') or self.ep.option('fonts.captions')
         if not path:
-            raise EpisodeError(f'series.yaml fonts has no {which}')
-        p = Path(str(path)).expanduser()
-        p = p if p.is_absolute() else self.ep.series_dir / p
+            raise SceneError(f'project.yaml fonts has no {which}')
+        p = self.ep.file(path)
         if not p.is_file():
-            raise EpisodeError(f'font {p} not found')
+            raise SceneError(f'font {p} not found')
         return str(p)
 
     @lru_cache(maxsize=256)
@@ -237,21 +236,17 @@ class Painter:
 
     @lru_cache(maxsize=8)
     def asset(self, rel: str, width: int) -> np.ndarray:
-        p = Path(rel).expanduser()
-        p = p if p.is_absolute() else self.ep.series_dir / p
-        im = read(str(p))
+        im = read(str(self.ep.file(rel)))
         if im.ndim == 2 or im.shape[2] == 3:
             im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGRA if im.ndim == 2 else cv2.COLOR_BGR2BGRA)
         k = width / im.shape[1]
         return cv2.resize(im, (width, round(im.shape[0] * k)), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
 
     def title(self, s: float, length: float) -> np.ndarray:
-        '''series.yaml title: a banner that drops in over a blurred view.'''
-        spec = self.ep.option('title', {}) or {}
+        '''cards.title: a banner that drops in over a blurred view.'''
+        spec = self.ep.option('cards.title', {}) or {}
         if spec.get('behind'):
-            from .model import make_view
-
-            v = make_view(spec['behind'], self.ep.views, 'series.yaml title')
+            v = make_view(spec['behind'], self.ep.views, 'cards.title')
             im = dim(self.blur(self.view(v, s, length, 0), 2.2), 0.62)
         else:
             im = np.zeros((self.size[1], self.size[0], 3), np.uint8)
@@ -275,14 +270,30 @@ class Painter:
             self.lay(im, self.words(words, '', '#ffffff', '#ffffff', 'titles', float(spec.get('size', 62))), self.size[1] * text_y, a)
         return dim(im, keyed([['end-0.7', 1], ['end-0.1', 0]], s, length))
 
+    @lru_cache(maxsize=1)
+    def _sign(self) -> Sign:
+        spec = self.ep.option('cards.sign', {}) or {}
+        size = tuple(int(v * MARGIN) // 2 * 2 for v in self.size)
+        if spec.get('behind'):
+            v = make_view(spec['behind'], self.ep.views, 'cards.sign')
+            im = opaque(str(self.ep.picture(v.shot)))
+            wall = look(im, matrix(im.shape, size, *v.focus, v.zoom, v.roll, (0, 0), v.loose), size)
+        else:
+            wall = np.full((size[1], size[0], 3), 70, np.uint8)
+        return Sign(wall, spec, self.font('sign'), {'name': self.ep.option('name', ''), 'subtitle': self.ep.option('subtitle', ''), 'title': self.ep.title, 'number': self.ep.number}, self.k)
+
+    def sign(self, s: float, length: float) -> np.ndarray:
+        '''cards.sign: the project's name, switched on.'''
+        return dim(self._sign().frame(s, length, self.size), keyed([[0, 0], [0.35, 1], ['end-0.5', 1], ['end-0.05', 0]], s, length))
+
     def text(self, cut: Cut, s: float) -> np.ndarray:
-        '''Lines of text, with the series logo above them. Defaults to the credit.'''
+        '''Lines of text, with the project logo above them. Defaults to the credit.'''
         im = np.zeros((self.size[1], self.size[0], 3), np.uint8)
         a = min(ease(s / 0.5), ease((cut.length - s) / 0.6))
-        spec = self.ep.option('credit', {}) or {}
-        rows = cut.scene.text or [str(x) for x in spec.get('text', [])]
+        spec = self.ep.option('cards.credit', {}) or {}
+        rows = cut.part.text or [str(x) for x in spec.get('text', [])]
         if not rows:
-            raise EpisodeError(f'scene {cut.scene.name!r} has no text, and series.yaml has no credit text')
+            raise SceneError(f'part {cut.part.name!r} has no text, and cards.credit has none')
         size = float(spec.get('size', 34))
         arts = [self.words(r.format(number=self.ep.number, title=self.ep.title), '', '#ffffff', '#ffffff', 'credits', size) for r in rows]
         logo = None if not spec.get('logo') else self.asset(str(spec['logo']), int(220 * self.k))
@@ -300,20 +311,22 @@ class Painter:
     # ── the frame ─────────────────────────────────────────────────────────────────────
 
     def frame(self, cut: Cut, t: float, spoken: list[Spoken]) -> np.ndarray:
-        s, length, scene = t - cut.start, cut.length, cut.scene
-        if scene.card == 'title':
+        s, length, part = t - cut.start, cut.length, cut.part
+        if part.card == 'sign':
+            im = self.sign(s, length)
+        elif part.card == 'title':
             im = self.title(s, length)
-        elif scene.card == 'text':
+        elif part.card == 'text':
             im = self.text(cut, s)
-        elif scene.card == 'black':
+        elif part.card == 'black':
             im = np.zeros((self.size[1], self.size[0], 3), np.uint8)
         else:
-            im = self.view(cut.view, s, length, scene.index * 7.3 + cut.n * 3.1)
+            im = self.view(cut.view, s, length, part.index * 7.3 + cut.n * 3.1)
             if self.table is not None:
                 im = cv2.LUT(im, self.table)
-        if scene.effect and scene.effect not in EFFECTS:
-            raise EpisodeError(f'scene {scene.name!r}: no effect called {scene.effect!r}; there is {", ".join(EFFECTS)}')
-        keys = {**EFFECTS.get(scene.effect, {}), **scene.keys}
+        if part.effect and part.effect not in EFFECTS:
+            raise SceneError(f'part {part.name!r}: no effect called {part.effect!r}; there is {", ".join(EFFECTS)}')
+        keys = {**EFFECTS.get(part.effect, {}), **part.keys}
         if 'light' in keys:
             k = keyed(keys['light'], s, length)
             wobble = math.sin(t * 31) * math.sin(t * 7.3) * math.sin(t * 2.1)
@@ -324,16 +337,16 @@ class Painter:
             im = self.double(im, keyed(keys['double'], s, length))
         if 'eyes' in keys:
             im = self.eyes(im, keyed(keys['eyes'], s, length))
-        if not scene.card and self.vignette is not None:
+        if not part.card and self.vignette is not None:
             im = cv2.multiply(im, self.vignette, scale=1 / 255)
-        if scene.into == 'whip' and cut.n == 0 and s < 0.2:
+        if part.into == 'whip' and cut.n == 0 and s < 0.2:
             im = self.whip(im, 1 - s / 0.2)
-        last = t > cut.end - 0.2 and abs(cut.end - self._scene_end(cut)) < 1e-6
-        if scene.out == 'whip' and last:
+        last = t > cut.end - 0.2 and abs(cut.end - self._part_end(cut)) < 1e-6
+        if part.out == 'whip' and last:
             im = self.whip(im, 1 - (cut.end - t) / 0.2)
-        if scene.into == 'fade' and cut.n == 0:
+        if part.into == 'fade' and cut.n == 0:
             im = dim(im, ease(s / 0.6))
-        if scene.out == 'fade' and abs(cut.end - self._scene_end(cut)) < 1e-6:
+        if part.out == 'fade' and abs(cut.end - self._part_end(cut)) < 1e-6:
             im = dim(im, ease((cut.end - t) / 0.6))
         if 'dim' in keys:
             im = dim(im, keyed(keys['dim'], s, length))
@@ -345,8 +358,8 @@ class Painter:
 
 
 
-    def _scene_end(self, cut: Cut) -> float:
-        return self.ends.get(cut.scene.name, cut.end)
+    def _part_end(self, cut: Cut) -> float:
+        return self.ends.get(cut.part.name, cut.end)
 
 
 

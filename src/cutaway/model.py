@@ -1,4 +1,4 @@
-'''Reading series.yaml and episode.yaml. docs/episodes.md describes both files.
+'''Reading project.yaml and scene.yaml. docs/scenes.md describes both files.
 
 Places in a picture are percentages: [50, 50] is the middle, whatever its size.
 Times are seconds.
@@ -14,12 +14,11 @@ from typing import Any, Optional
 import yaml
 
 from . import config
-from .identity import SLUG
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
 
 
-class EpisodeError(ValueError):
+class SceneError(ValueError):
     pass
 
 
@@ -92,7 +91,7 @@ class Beat:
 
 
 @dataclass
-class Scene:
+class Part:
     name: str
     index: int = 0
     view: Optional[View] = None
@@ -118,16 +117,16 @@ class Scene:
 
 
 @dataclass
-class Episode:
+class Scene:
     path: Path
-    series_path: Path
+    project_path: Path
     title: str
     number: int
-    series: dict
+    #: project.yaml, with the scene's own cards, look, pace, sound, fonts and pronounce laid over it.
+    settings: dict
     cast: dict[str, Person]
     views: dict[str, View]
-    scenes: list[Scene]
-    shots: Optional[Path]
+    parts: list[Part]
     size: tuple[int, int] = (1920, 1080)
     fps: int = 30
     captions: str = 'burn'
@@ -137,67 +136,86 @@ class Episode:
         return self.path.parent.name
 
     @property
-    def series_dir(self) -> Path:
-        return self.series_path.parent
+    def project_dir(self) -> Path:
+        return self.project_path.parent
 
     @property
     def build(self) -> Path:
-        return config.output('build', self.series_dir) / self.id
+        return config.cache() / self.project_dir.name / self.id
 
     @property
     def cutouts(self) -> Path:
-        return config.output('build', self.series_dir) / 'cutouts'
+        return config.cache() / self.project_dir.name / 'cutouts'
 
     @property
-    def dist(self) -> Path:
-        return config.output('dist', self.series_dir)
-
-    @property
-    def voices(self) -> Path:
-        return self.series_dir / 'voices'
+    def finished(self) -> Path:
+        return self.path.parent / 'render'
 
     @property
     def takes(self) -> Path:
-        '''The episode's spoken lines.'''
+        '''The scene's spoken lines.'''
         return self.path.parent / 'lines'
 
+    @property
+    def shots(self) -> list[Path]:
+        '''Where pictures are: the scene's own, then the project's.'''
+        return [self.path.parent / 'shots', self.project_dir / 'shots']
+
+    def voice(self, name: str) -> Path:
+        return voice_folder(self.project_dir, name)
+
     def option(self, dotted: str, default: Any = None) -> Any:
-        node: Any = self.series
-        for part in dotted.split('.'):
-            if not isinstance(node, dict) or part not in node:
+        node: Any = self.settings
+        for step in dotted.split('.'):
+            if not isinstance(node, dict) or step not in node:
                 return default
-            node = node[part]
+            node = node[step]
         return node
 
     def person(self, who: str) -> Person:
         return self.cast[who]
 
-    def pictures(self) -> Path:
-        if self.shots is None:
-            raise EpisodeError(f'no folder of pictures: {SLUG} config set shots FOLDER')
-        return self.shots
-
     def picture(self, tag: str) -> Path:
-        return find_shot(self.pictures(), tag)
+        return find_shot(self.shots, tag)
+
+    def file(self, name: Any) -> Path:
+        '''A file named in either yaml: beside the scene, else in the project.'''
+        p = Path(str(name)).expanduser()
+        if p.is_absolute():
+            return p
+        own = self.path.parent / p
+        return own if own.is_file() else self.project_dir / p
+
+
+def voice_folder(project: Path, name: str) -> Path:
+    '''The project's voice of that name, else the shared one, else where the project's would go.'''
+    own, shared = project / 'voices' / name, config.shared_voices()
+    if not (own / 'voice.yaml').is_file() and shared and (shared / name / 'voice.yaml').is_file():
+        return shared / name
+    return own
+
+
+def pictures(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.glob('*') if p.suffix.lower() in IMAGES) if folder.is_dir() else []
 
 
 _found: dict[tuple[str, str], Path] = {}
 
 
-def find_shot(folder: Path, tag: str) -> Path:
-    '''The one picture whose name is, or contains, ``tag``.'''
-    key = (str(folder), tag)
-    if key in _found:
+def find_shot(folders: list[Path], tag: str) -> Path:
+    '''The one picture whose name is, or contains, ``tag``, in the first folder that has any.'''
+    key = (str(folders[0]), tag)
+    if key in _found and _found[key].is_file():
         return _found[key]
-    direct = folder / tag
-    if direct.is_file():
-        hits = [direct]
-    else:
-        files = sorted(p for p in folder.glob('*') if p.suffix.lower() in IMAGES) if folder.is_dir() else []
-        hits = [p for p in files if p.stem == tag] or [p for p in files if tag in p.name]
+    hits: list[Path] = []
+    for folder in folders:
+        files = pictures(folder)
+        hits = [p for p in files if p.name == tag] or [p for p in files if p.stem == tag] or [p for p in files if tag in p.name]
+        if hits:
+            break
     if len(hits) != 1:
         what = 'no picture' if not hits else f'{len(hits)} pictures'
-        raise EpisodeError(f'{what} in {folder} match {tag!r}' + (': ' + ', '.join(p.name for p in hits[:4]) if hits else ''))
+        raise SceneError(f'{what} in {" or ".join(map(str, folders))} match {tag!r}' + (': ' + ', '.join(p.name for p in hits[:4]) if hits else ''))
     _found[key] = hits[0]
     return hits[0]
 
@@ -205,7 +223,7 @@ def find_shot(folder: Path, tag: str) -> Path:
 def _known(cls, data: dict, where: str) -> dict:
     extra = set(data) - set(cls.__dataclass_fields__)
     if extra:
-        raise EpisodeError(f'{where}: unknown {", ".join(sorted(map(str, extra)))}; it takes {", ".join(cls.__dataclass_fields__)}')
+        raise SceneError(f'{where}: unknown {", ".join(sorted(map(str, extra)))}; it takes {", ".join(cls.__dataclass_fields__)}')
     return data
 
 
@@ -214,15 +232,15 @@ def make_view(data: Any, views: dict[str, View], where: str, name: str = '') -> 
     if isinstance(data, str):
         if data in views:
             return views[data]
-        raise EpisodeError(f'{where}: no view named {data!r}')
+        raise SceneError(f'{where}: no view named {data!r}')
     if not isinstance(data, dict):
-        raise EpisodeError(f'{where}: a view is a name or a mapping')
+        raise SceneError(f'{where}: a view is a name or a mapping')
     data = dict(data)
     base = {}
     if 'like' in data:
         like = data.pop('like')
         if like not in views:
-            raise EpisodeError(f'{where}: no view named {like!r}')
+            raise SceneError(f'{where}: no view named {like!r}')
         base = dict(vars(views[like]))
     if 'cutout' in data and isinstance(data['cutout'], dict):
         c = _known(Cutout, dict(data['cutout']), f'{where} cutout')
@@ -236,7 +254,7 @@ def make_view(data: Any, views: dict[str, View], where: str, name: str = '') -> 
             data[key] = tuple(data[key])
     merged = {**base, **_known(View, data, where), 'name': name or base.get('name', '') or where}
     if not merged.get('shot'):
-        raise EpisodeError(f'{where}: a view needs a shot')
+        raise SceneError(f'{where}: a view needs a shot')
     merged['shot'] = str(merged['shot'])
     return View(**merged)
 
@@ -246,7 +264,7 @@ _WHO = re.compile(r'^([A-Za-z*][\w-]*)\s*(?:\(([\w -]+)\))?$')
 
 def make_item(data: Any, cast: dict[str, Person], where: str):
     if not isinstance(data, dict):
-        raise EpisodeError(f'{where}: {data!r} is not a line, pause, cut or sound')
+        raise SceneError(f'{where}: {data!r} is not a line, pause, cut or sound')
     data = dict(data)
     if 'sound' in data:
         s = data.pop('sound')
@@ -264,53 +282,53 @@ def make_item(data: Any, cast: dict[str, Person], where: str):
                 data['length'] = data.pop('for')
             fields = _known(Line, {'who': m.group(1), 'text': text, 'mood': (m.group(2) or '').strip(), **data}, where)
             return Line(**fields)
-    raise EpisodeError(f'{where}: nobody in the cast is called {", ".join(map(str, data))}')
+    raise SceneError(f'{where}: nobody in the cast is called {", ".join(map(str, data))}')
 
 
 KEYED = ('blur', 'double', 'eyes', 'dim', 'light')
 
 
-def make_scene(data: dict, n: int, ep_views: dict[str, View], cast: dict[str, Person]) -> Scene:
+def make_part(data: dict, n: int, ep_views: dict[str, View], cast: dict[str, Person]) -> Part:
     data = dict(data)
-    name = str(data.pop('name', f'scene-{n + 1}'))
-    where = f'scene {name!r}'
-    scene = Scene(name=name, index=n)
+    name = str(data.pop('name', f'part-{n + 1}'))
+    where = f'part {name!r}'
+    part = Part(name=name, index=n)
     kinds = [k for k in ('view', 'talk', 'card') if k in data]
     if len(kinds) != 1:
-        raise EpisodeError(f'{where}: needs one of view, talk or card')
+        raise SceneError(f'{where}: needs one of view, talk or card')
     if 'view' in data:
-        scene.view = make_view(data.pop('view'), ep_views, where)
+        part.view = make_view(data.pop('view'), ep_views, where)
     elif 'talk' in data:
         talk = data.pop('talk')
-        scene.talk = [make_view(v, ep_views, f'{where} view {i + 1}') for i, v in enumerate(talk if isinstance(talk, list) else [talk])]
-        if not scene.talk:
-            raise EpisodeError(f'{where}: talk needs at least one view')
+        part.talk = [make_view(v, ep_views, f'{where} view {i + 1}') for i, v in enumerate(talk if isinstance(talk, list) else [talk])]
+        if not part.talk:
+            raise SceneError(f'{where}: talk needs at least one view')
     else:
-        scene.card = str(data.pop('card'))
-        if scene.card not in ('black', 'title', 'text'):
-            raise EpisodeError(f'{where}: card is black, title or text')
+        part.card = str(data.pop('card'))
+        if part.card not in ('black', 'sign', 'title', 'text'):
+            raise SceneError(f'{where}: card is black, sign, title or text')
     for key in ('move', 'amount', 'shake'):
-        if key in data and scene.view:
-            scene.view = make_view({'like': '_', key: data.pop(key)}, {'_': scene.view}, where)
+        if key in data and part.view:
+            part.view = make_view({'like': '_', key: data.pop(key)}, {'_': part.view}, where)
     for i, item in enumerate(data.pop('lines', []) or []):
         made = make_item(item, cast, f'{where} line {i + 1}')
-        scene.items.append(made)
+        part.items.append(made)
     for i, item in enumerate(data.pop('sounds', []) or []):
-        scene.items.append(make_item({'sound': item} if not (isinstance(item, dict) and 'sound' in item) else item, cast, f'{where} sound {i + 1}'))
+        part.items.append(make_item({'sound': item} if not (isinstance(item, dict) and 'sound' in item) else item, cast, f'{where} sound {i + 1}'))
     for key in KEYED:
         if key in data:
             value = data.pop(key)
-            scene.keys[key] = value if isinstance(value, list) else [[0, value]]
+            part.keys[key] = value if isinstance(value, list) else [[0, value]]
     if 'text' in data:
         t = data.pop('text')
-        scene.text = t if isinstance(t, list) else str(t).strip().splitlines()
+        part.text = t if isinstance(t, list) else str(t).strip().splitlines()
     rest = {'for': 'length', 'in': 'into'}
     for key, value in data.items():
         attr = rest.get(key, key)
         if attr not in ('length', 'lead', 'tail', 'effect', 'into', 'out', 'room', 'level', 'muffle', 'establish'):
-            raise EpisodeError(f'{where}: unknown {key}')
-        setattr(scene, attr, value)
-    return scene
+            raise SceneError(f'{where}: unknown {key}')
+        setattr(part, attr, value)
+    return part
 
 
 def read_yaml(path: Path) -> dict:
@@ -319,67 +337,62 @@ def read_yaml(path: Path) -> dict:
     except yaml.YAMLError as exc:
         mark = getattr(exc, 'problem_mark', None)
         where = f' line {mark.line + 1}' if mark else ''
-        raise EpisodeError(f'{path}{where}: {getattr(exc, "problem", exc)}. Dialogue with : # ? or quotes in it needs "quotes" around it') from exc
+        raise SceneError(f'{path}{where}: {getattr(exc, "problem", exc)}. Dialogue with : # ? or quotes in it needs "quotes" around it') from exc
     return data or {}
 
 
-def find_series(start: Path) -> Optional[Path]:
-    for folder in (start, *start.parents):
-        if (folder / 'series.yaml').is_file():
-            return folder / 'series.yaml'
-    return None
+LAID_OVER = ('cards', 'look', 'pace', 'sound', 'fonts', 'pronounce')
 
 
-def shots_folder(named: Any, project: Path) -> Optional[Path]:
-    '''``shots:`` in a file: a folder in the config's shots, or from the project with ./ or ../ in front.'''
-    if named is None:
-        return config.get('shots')
-    named = str(named)
-    p = Path(named).expanduser()
-    if p.is_absolute():
-        return p
-    if named.split('/')[0] in ('.', '..'):
-        return project / p
-    root = config.get('shots')
-    return root / p if root else None
+def overlay(under: Any, over: Any) -> Any:
+    if not isinstance(under, dict) or not isinstance(over, dict):
+        return over
+    return {**under, **{k: overlay(under.get(k), v) for k, v in over.items()}}
 
 
-def load(where: Path, shots: Optional[Path] = None) -> Episode:
-    '''Opens an episode folder or its episode.yaml.'''
+def make_parts(data: list, views: dict[str, View], cast: dict[str, Person]) -> list[Part]:
+    parts = [make_part(p, n, views, cast) for n, p in enumerate(data)]
+    names = [p.name for p in parts]
+    twice = {n for n in names if names.count(n) > 1}
+    if twice:
+        raise SceneError(f'two parts are called {", ".join(sorted(twice))}')
+    return parts
+
+
+def load(where: Path) -> Scene:
+    '''Opens a scene's folder, or its scene.yaml.'''
     where = Path(where).expanduser().resolve()
-    path = where / 'episode.yaml' if where.is_dir() else where
+    path = where / 'scene.yaml' if where.is_dir() else where
     if not path.is_file():
-        raise EpisodeError(f'{path} not found')
-    series_path = find_series(path.parent)
-    if series_path is None:
-        raise EpisodeError(f'no series.yaml in {path.parent} or above it')
-    series, data = read_yaml(series_path), read_yaml(path)
+        raise SceneError(f'{path} not found')
+    project_path = path.parent.parent.parent / 'project.yaml'
+    if path.parent.parent.name != 'scenes' or not project_path.is_file():
+        raise SceneError(f'{path.parent} is not in a project: that is PROJECT/project.yaml and PROJECT/scenes/SCENE/scene.yaml')
+    project, data = read_yaml(project_path), read_yaml(path)
     cast = {}
-    for key, value in {**(series.get('cast') or {}), **(data.get('cast') or {})}.items():
+    for key, value in {**(project.get('cast') or {}), **(data.get('cast') or {})}.items():
         value = {k: v for k, v in (value or {}).items() if k in Person.__dataclass_fields__}
         cast[str(key)] = Person(**{'id': str(key), 'name': str(key).capitalize(), **value})
     cast.setdefault('*', Person(id='*', name='', color='#c9d3d1', filter='tannoy'))
     views: dict[str, View] = {}
-    for source, origin in ((series.get('views'), series_path.name), (data.get('views'), path.name)):
+    for source, origin in ((project.get('views'), project_path.name), (data.get('views'), path.name)):
         for key, value in (source or {}).items():
             views[str(key)] = make_view(value, views, f'{origin} view {key!r}', str(key))
     for v in views.values():
         for who in v.who:
             if who not in cast:
-                raise EpisodeError(f'view {v.name!r}: nobody in the cast is called {who!r}')
-    base = Path(shots).expanduser() if shots else shots_folder(data.get('shots', series.get('shots')), series_path.parent)
-    scenes = [make_scene(s, n, views, cast) for n, s in enumerate(data.get('scenes') or [])]
-    if not scenes:
-        raise EpisodeError(f'{path}: no scenes')
-    names = [s.name for s in scenes]
-    twice = {n for n in names if names.count(n) > 1}
-    if twice:
-        raise EpisodeError(f'{path}: two scenes are called {", ".join(sorted(twice))}')
-    captions = data.get('captions', series.get('captions', 'burn'))
+                raise SceneError(f'view {v.name!r}: nobody in the cast is called {who!r}')
+    own = list(data.get('parts') or [])
+    if not own:
+        raise SceneError(f'{path}: no parts')
+    # opening and closing come from the project, unless the scene has its own; false leaves them out
+    around = [data.get(k, project.get(k)) or [] for k in ('opening', 'closing')]
+    parts = make_parts([*around[0], *own, *around[1]], views, cast)
+    captions = data.get('captions', project.get('captions', 'burn'))
     captions = {False: 'none', True: 'burn'}.get(captions, captions)
     if captions not in ('burn', 'file', 'none'):
-        raise EpisodeError('captions is burn, file or none')
-    return Episode(
-        path=path, series_path=series_path, title=str(data.get('title', path.parent.name)), number=int(data.get('number', 0)), series=series,
-        cast=cast, views=views, scenes=scenes, shots=base.resolve() if base else None, size=tuple(data.get('size', series.get('size', (1920, 1080)))),
-        fps=int(data.get('fps', series.get('fps', 30))), captions=captions)
+        raise SceneError('captions is burn, file or none')
+    return Scene(
+        path=path, project_path=project_path, title=str(data.get('title', path.parent.name)), number=int(data.get('number', 0)),
+        settings=overlay(project, {k: data[k] for k in LAID_OVER if data.get(k)}), cast=cast, views=views, parts=parts,
+        size=tuple(data.get('size', project.get('size', (1920, 1080)))), fps=int(data.get('fps', project.get('fps', 30))), captions=captions)

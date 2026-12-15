@@ -2,7 +2,7 @@ import pytest
 
 from cutaway.camera import keyed, matrix, place
 from cutaway.director import split, subtitles, timeline
-from cutaway.model import EpisodeError, View
+from cutaway.model import SceneError, View
 
 LONG = 'This one goes on for a good while, because she has a lot to say about it. And then she says some more, at length, until the glass is clean.'
 TALK = '  - name: chat\n    talk: [wide, ada, bob, ada2, table]\n    lines:\n'
@@ -19,7 +19,7 @@ def test_lines_follow_each_other_and_set_the_length(studio):
     assert tl.end == pytest.approx(b.end + 0.5, abs=0.06)
 
 
-def test_a_voice_sets_a_lines_length_and_stretches_a_fixed_scene(studio):
+def test_a_voice_sets_a_lines_length_and_stretches_a_fixed_part(studio):
     ep = studio('  - name: a\n    view: ada\n    for: 3\n    lines:\n      - ada: Hello.\n        at: 1\n        for: 1\n')
     assert timeline(ep).end == 3
     tl = timeline(ep, lambda line: ('x.wav', 4.0))
@@ -93,15 +93,15 @@ def test_moves_change_the_framing():
     assert place(View(shot='x', move='hold'), 0, 4) == place(View(shot='x', move='hold'), 4, 4)
 
 
-@pytest.mark.parametrize('scenes, says', [
+@pytest.mark.parametrize('parts, says', [
     ('  - name: a\n    view: nope\n    for: 1\n', 'no view named'),
     ('  - name: a\n    view: ada\n    lines:\n      - zed: Hi\n', 'nobody in the cast'),
     ('  - name: a\n    view: ada\n    colour: red\n', 'unknown colour'),
     ('  - name: a\n    for: 1\n', 'one of view, talk or card'),
-    ('  - {name: a, card: black, for: 1}\n  - {name: a, card: black, for: 1}\n', 'two scenes'),
+    ('  - {name: a, card: black, for: 1}\n  - {name: a, card: black, for: 1}\n', 'two parts'),
     ('  - name: a\n    view: ada\n    lines:\n      - {ada: …Where?, at: 1}\n', 'line 13.*Dialogue'),
     ('  - {name: a, card: black}\n', 'no length'),
 ])
-def test_mistakes_are_explained(studio, scenes, says):
-    with pytest.raises(EpisodeError, match=says):
-        timeline(studio(scenes))
+def test_mistakes_are_explained(studio, parts, says):
+    with pytest.raises(SceneError, match=says):
+        timeline(studio(parts))

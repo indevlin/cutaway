@@ -1,7 +1,7 @@
-'''Turns scenes into a timeline: when each line is heard, and which view is on screen.
+'''Turns parts into a timeline: when each line is heard, and which view is on screen.
 
-In a ``talk`` scene the cuts are chosen here: to whoever speaks, away during a long line,
-and never to the view already showing. The same episode always gets the same cuts.
+In a ``talk`` part the cuts are chosen here: to whoever speaks, away during a long line,
+and never to the view already showing. The same scene always gets the same cuts.
 '''
 
 from __future__ import annotations
@@ -12,10 +12,10 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 from typing import Callable, Optional
 
-from .model import Beat, Episode, EpisodeError, Line, Scene, Sound, View
+from .model import Beat, Scene, SceneError, Line, Part, Sound, View
 
 PACE = {
-    'lead': 0.4,  # before a scene's first line
+    'lead': 0.4,  # before a part's first line
     'tail': 0.5,  # after its last
     'gap': 0.35,  # between lines
     'reading': 15.0,  # characters a second, for lines with no voice yet
@@ -56,7 +56,7 @@ class Heard:
 class Cut:
     '''One unbroken piece of picture.'''
 
-    scene: Scene
+    part: Part
     start: float
     end: float
     view: Optional[View] = None
@@ -72,15 +72,15 @@ class Timeline:
     cuts: list[Cut] = field(default_factory=list)
     spoken: list[Spoken] = field(default_factory=list)
     heard: list[Heard] = field(default_factory=list)
-    scenes: list[tuple[Scene, float, float]] = field(default_factory=list)
+    parts: list[tuple[Part, float, float]] = field(default_factory=list)
     end: float = 0.0
 
 
-def pace(ep: Episode) -> dict[str, float]:
+def pace(ep: Scene) -> dict[str, float]:
     given = ep.option('pace', {}) or {}
     extra = set(given) - set(PACE)
     if extra:
-        raise EpisodeError(f'series.yaml pace: unknown {", ".join(sorted(extra))}')
+        raise SceneError(f'pace: unknown {", ".join(sorted(extra))}')
     return {**PACE, **{k: float(v) for k, v in given.items()}}
 
 
@@ -91,17 +91,17 @@ def reading_time(text: str, per_second: float) -> float:
 VoiceTime = Callable[[Line], Optional[tuple[str, float]]]
 
 
-def timeline(ep: Episode, voice: Optional[VoiceTime] = None) -> Timeline:
+def timeline(ep: Scene, voice: Optional[VoiceTime] = None) -> Timeline:
     '''``voice`` gives a line's audio file and length, or None while it has none.'''
     p, out, now = pace(ep), Timeline(), 0.0
     fps = ep.fps
-    for scene in ep.scenes:
+    for part in ep.parts:
         start = now
-        at = start + (p['lead'] if scene.lead is None else float(scene.lead)) * bool(scene.items)
+        at = start + (p['lead'] if part.lead is None else float(part.lead)) * bool(part.items)
         spoken: list[Spoken] = []
         beats: list[tuple[float, float, str]] = []
         previous = False
-        for item in scene.items:
+        for item in part.items:
             if isinstance(item, Sound):
                 out.heard.append(Heard(item, start + item.at if item.at is not None else at))
                 continue
@@ -120,30 +120,30 @@ def timeline(ep: Episode, voice: Optional[VoiceTime] = None) -> Timeline:
             at, previous = begin + length, True
         for a, b in zip(spoken, spoken[1:]):
             a.caption_end = min(a.caption_end, b.start)
-        tail = p['tail'] if scene.tail is None else float(scene.tail)
-        if scene.length:
+        tail = p['tail'] if part.tail is None else float(part.tail)
+        if part.length:
             # a set length only stretches when the lines need it to
-            end = max(start + float(scene.length), at + (0.15 if scene.items and scene.tail is None else tail if scene.items else 0.0))
+            end = max(start + float(part.length), at + (0.15 if part.items and part.tail is None else tail if part.items else 0.0))
         else:
-            end = at + (tail if scene.items else 0.0)
+            end = at + (tail if part.items else 0.0)
         if end - start < 0.2:
-            raise EpisodeError(f'scene {scene.name!r} has no length; give it lines, or for: SECONDS')
+            raise SceneError(f'part {part.name!r} has no length; give it lines, or for: SECONDS')
         end = round(end * fps) / fps
         for s in spoken:
             s.caption_end = min(s.caption_end, end)
-        if scene.talk:
-            out.cuts += cover(ep, scene, spoken, beats, start, end, p)
+        if part.talk:
+            out.cuts += cover(ep, part, spoken, beats, start, end, p)
         else:
-            out.cuts.append(Cut(scene, start, end, scene.view))
+            out.cuts.append(Cut(part, start, end, part.view))
         out.spoken += spoken
-        out.scenes.append((scene, start, end))
+        out.parts.append((part, start, end))
         now = end
     out.end = now
     return out
 
 
-def cover(ep: Episode, scene: Scene, spoken: list[Spoken], beats, start: float, end: float, p: dict) -> list[Cut]:
-    views = list(scene.talk)
+def cover(ep: Scene, part: Part, spoken: list[Spoken], beats, start: float, end: float, p: dict) -> list[Cut]:
+    views = list(part.talk)
     by_name = {v.name: v for v in views} | {k: v for k, v in ep.views.items() if k not in {x.name for x in views}}
     used: dict[str, int] = {v.name: 0 for v in views}
     marks: list[tuple[float, View]] = []
@@ -168,14 +168,14 @@ def cover(ep: Episode, scene: Scene, spoken: list[Spoken], beats, start: float, 
 
     def named(name: str) -> View:
         if name not in by_name:
-            raise EpisodeError(f'scene {scene.name!r}: no view named {name!r}')
+            raise SceneError(f'part {part.name!r}: no view named {name!r}')
         used.setdefault(name, 0)
         return by_name[name]
 
     events = sorted([(s.start, 0, s) for s in spoken] + [(b[0], 1, b) for b in beats if b[2]], key=lambda e: e[:2])
     first = events[0][2] if events else None
     groups = [v for v in views if len(v.who) > 1]
-    if groups and scene.establish and not (isinstance(first, Spoken) and first.line.view):
+    if groups and part.establish and not (isinstance(first, Spoken) and first.line.view):
         take(start, groups[0])
     for _, _, e in events:
         if not isinstance(e, Spoken):
@@ -212,7 +212,7 @@ def cover(ep: Episode, scene: Scene, spoken: list[Spoken], beats, start: float, 
         until = marks[n + 1][0] if n + 1 < len(marks) else end
         a, b = round(when * fps) / fps, round(min(until, end) * fps) / fps
         if b - a > 0.5 / fps:
-            cuts.append(Cut(scene, a, b, v, len(cuts)))
+            cuts.append(Cut(part, a, b, v, len(cuts)))
     return vary(cuts)
 
 
@@ -237,7 +237,7 @@ def fingerprint(value) -> str:
 
 
 def describe(cut: Cut) -> dict:
-    return {'view': asdict(cut.view) if cut.view else None, 'length': round(cut.length, 4), 'scene': {**asdict(cut.scene), 'items': None, 'index': 0}}
+    return {'view': asdict(cut.view) if cut.view else None, 'length': round(cut.length, 4), 'part': {**asdict(cut.part), 'items': None, 'index': 0}}
 
 
 def clock(t: float) -> str:
@@ -249,7 +249,7 @@ def stamp(t: float, sep: str) -> str:
     return f'{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}{sep}{ms % 1000:03}'
 
 
-def subtitles(ep: Episode, tl: Timeline) -> str:
+def subtitles(ep: Scene, tl: Timeline) -> str:
     '''An .srt file.'''
     out = []
     for s in tl.spoken:
@@ -259,7 +259,7 @@ def subtitles(ep: Episode, tl: Timeline) -> str:
     return '\n'.join(out)
 
 
-def transcript(ep: Episode, tl: Timeline) -> str:
+def transcript(ep: Scene, tl: Timeline) -> str:
     out = []
     for s in tl.spoken:
         who = ep.person(s.line.who).name

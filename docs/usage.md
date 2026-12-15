@@ -1,66 +1,81 @@
 # Commands
 
-A project is a folder with a `series.yaml`. EPISODE is an episode's name from
-anywhere in its project, `PROJECT/EPISODE` from anywhere else, or a path. A path
-that isn't a name starts with `/`, `~`, `./` or `../`.
+SCENE is a scene's name; `PROJECT/SCENE` when two projects have one called that;
+or a path, which starts with `/`, `~`, `./` or `../`. They all work from any
+folder.
 
 | Command | What it does |
 |---|---|
-| `new EPISODE TITLE [--number N]` | starts an episode, and its project if that's new |
-| `frame EPISODE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
-| `plan EPISODE` | the timeline as text: every cut, line and time |
-| `board EPISODE` | every cut on one sheet |
-| `check EPISODE` | missing pictures, sounds and voices |
-| `still EPISODE SECONDS [FILE] [--clean]` | one frame, for a poster or a comic panel; `--clean` leaves out the caption |
-| `speak EPISODE [--dry-run] [--tries N] [--match M] [--prune]` | generates lines that have no recording yet |
-| `render EPISODE [--draft] [--captions burn\|file\|none] [--out FILE]` | makes the film |
+| `new [PROJECT/]SCENE TITLE [--number N]` | starts a scene, and its project if that's new |
+| `projects` | the projects there are, and their scenes |
+| `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
+| `plan SCENE` | the timeline as text: every cut, line and time |
+| `board SCENE` | every cut on one sheet |
+| `check SCENE` | missing pictures, sounds and voices |
+| `still SCENE SECONDS [FILE] [--clean]` | one frame, for a poster or a comic panel; `--clean` leaves out the caption |
+| `speak SCENE [--dry-run] [--tries N] [--match M] [--prune]` | generates lines that have no recording yet |
+| `render SCENE [--draft] [--open] [--captions burn\|file\|none] [--out FILE]` | makes the film |
 | `voice list` | the characters that have voices |
 | `voice audition WHO [MOOD] [--count N] [--act]` | makes candidates for a voice clip |
+| `voice play WHO [MOOD] [NUMBER\|kept]` | plays them |
 | `voice keep WHO MOOD NUMBER\|FILE` | makes one of them the clip |
-| `projects` | the projects there are, and their episodes |
 | `config [set KEY VALUE ...\|get KEY\|path\|init]` | shows or changes the config |
+| `clean [PROJECT[/SCENE]]` | empties the cache |
 | `list` | the moves, effects, rooms and sounds there are |
 | `doctor` | checks the config, ffmpeg, the GPU and the voice environment |
 
-The `voice` commands use the project you're in, or `--project NAME`.
+`voice` commands use the project you're in, or `--project NAME`; `--shared` is
+for voices every project can use.
 
-`plan`, `check`, `board`, `still`, `speak` and `render` also take `--shots DIR`
-to read pictures from elsewhere, and `--scratch` to fill in missing voices with
-placeholder speech, for judging timing.
+`plan`, `check`, `board`, `still` and `render` also take `--scratch`, which
+fills in missing voices with placeholder speech, for judging timing.
 
-`render` writes, beside the .mp4, an .srt for upload and a transcript in
-Markdown.
+## Where things are
+
+The application's own files:
+
+```
+~/.local/share/cutaway/
+  config.yaml
+  app/                     the command's Python environment
+  voice/                   the speech model's
+  models/                  the speech models
+  cache/PROJECT/SCENE/     drawn cuts, drafts, storyboards, auditions
+```
+
+Your work, in the `root` you choose:
+
+```
+ROOT/
+  voices/NAME/             voices any project can use
+  projects/PROJECT/
+    project.yaml           cast, fonts, cards, opening and closing
+    voices/NAME/           this project's voices; they come before shared ones
+    shots/  art/  fonts/   what its scenes share
+    scenes/SCENE/
+      scene.yaml
+      shots/               its pictures
+      masks/  art/         its own, if it has any
+      lines/               its generated speech
+      render/              SCENE.mp4, SCENE.srt, SCENE.transcript.md, stills
+```
+
+Only finished files go in `render/`. Everything in the cache can be made again,
+so `cutaway clean` is always safe. Keep `voices/` and `lines/`: generating them
+again gives a different reading.
 
 ## Config
 
-`~/.config/cutaway/config.yaml`, or the file in `$CUTAWAY_CONFIG`. Edit it, or:
-
 ```sh
-cutaway config set projects ~/films shots ~/pictures/films
+cutaway config set root ~/cutaway
 cutaway config
 ```
 
 | Key | Holds | Not set |
 |---|---|---|
-| `projects` | the video projects | episodes are only found from inside their project |
-| `shots` | screenshots | each series or episode gives a full path, or a `./` one |
-| `build` | drawn cuts | `build` in each project |
-| `dist` | finished films | `dist` in each project |
-| `voice_env` | the speech model's Python environment | no generated voices |
-| `models` | the speech models | Hugging Face's own cache |
+| `root` | projects and shared voices | nothing works until it is |
+| `cache` | everything that can be made again | `cache`, beside the config |
+| `models` | the speech models | `models`, beside the config |
 
-`build` and `dist` can be a full path too; each project then gets a folder there.
-
-`$CUTAWAY_PROJECTS`, `$CUTAWAY_SHOTS` and so on win over the file.
-
-## A project
-
-```
-PROJECT/
-  series.yaml            cast, fonts, title card, credit
-  voices/nyah/           her description (voice.yaml) and a clip for each mood: keep in git
-  kc0002/
-    episode.yaml
-    lines/               generated speech: keep in git, so a film can be made again exactly
-  build/  dist/          drawn cuts and finished films: leave out of git
-```
+`$CUTAWAY_ROOT`, `$CUTAWAY_CACHE` and `$CUTAWAY_MODELS` win over the file.
+`$CUTAWAY_HOME` moves the application's own folder.
