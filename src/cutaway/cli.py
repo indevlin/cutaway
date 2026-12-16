@@ -370,8 +370,9 @@ def cmd_render(a) -> int:
         ep.captions = a.captions
     tl = planned(ep, a)
     silent = [s for s in tl.spoken if not s.voice]
-    if silent and len(silent) < len(tl.spoken):
-        warn(f'{len(silent)} of {len(tl.spoken)} lines have no voice')
+    if silent:
+        todo = voices.missing(ep)[0]
+        warn(f'{len(silent)} of {len(tl.spoken)} lines have no speech' + (f': {SLUG} speak {ep.id} makes {len(todo)} of them' if todo else ', and no voice to make it with'))
     out = Path(a.out) if a.out else ep.build / 'draft.mp4' if a.draft else ep.finished / f'{ep.id}.mp4'
     path = render(ep, tl, out, a.draft, workers=a.jobs)
     ok(f'{path}  {clock(tl.end)}, {path.stat().st_size / 1e6:.1f} MB')

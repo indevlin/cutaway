@@ -4,7 +4,7 @@ Last updated: 20261215
 
 ---
 
-## Released in 20261215
+## Unreleased
 
 ### Changed: one root, one cache
 - Work is in the config's `root`: `projects/PROJECT/scenes/SCENE/`, with shots, lines and the finished film in the scene's own folder.
@@ -27,6 +27,9 @@ Last updated: 20261215
 
 ### Fixed: captions shown twice
 - The .srt is no longer beside a film that has its captions in the picture, where players load it by themselves.
+
+### Fixed: silent films
+- `render` says when lines have no speech yet, and the command that makes it.
 
 ### Changed: scenes can differ from their project
 - A scene can lay its own `cards`, `palette`, `look`, `pace`, `sound` and `fonts` over the project's.
