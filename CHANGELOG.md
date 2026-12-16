@@ -4,7 +4,7 @@ Last updated: 20261215
 
 ---
 
-## Unreleased
+## Released in 20261215
 
 ### Changed: one root, one cache
 - Work is in the config's `root`: `projects/PROJECT/scenes/SCENE/`, with shots, lines and the finished film in the scene's own folder.
