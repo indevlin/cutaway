@@ -1,10 +1,10 @@
 # cutaway CHANGELOG
 
-Last updated: 20261215
+Last updated: 20261216
 
 ---
 
-## Unreleased
+## Released in 20261216
 
 ### Added: targets
 - `targets:` in project.yaml or scene.yaml says what a film is for: `youtube`, `shorts`, `reels`, `tiktok`, `feed`, `square`, `twitch`, `web`, or a shape of your own. `render --all` makes one film for each.
