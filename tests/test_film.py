@@ -213,6 +213,22 @@ def test_the_neon_lights_up_and_a_word_can_go_out(studio):
         assert not lit(still(ep, timeline(ep), t), 60, 150) and lit(still(ep, timeline(ep), t), 170, 260)
 
 
+def test_a_silent_render_says_so(studio, speech_model, monkeypatch, capsys):
+    ep = studio('  - {name: a, view: ada, lines: [{ada: Hello.}]}\n')
+    monkeypatch.chdir(ep.project_dir)
+    draft = ['render', 'ep1', '--draft', '--jobs', '1']
+    assert main(draft) == 0 and '1 of 1 lines have no speech, and no voice' in ''.join(capsys.readouterr())
+    folder = ep.project_dir / 'voices' / 'ada'
+    folder.mkdir(parents=True)
+    (folder / 'voice.yaml').write_text('description: Low.\nmoods: {calm: {text: Hello there.}}\n')
+    assert main(['voice', 'audition', 'ada', '--count', '1']) == 0 and main(['voice', 'keep', 'ada', 'calm', '1']) == 0
+    capsys.readouterr()
+    assert main(draft) == 0 and 'cutaway speak ep1 makes 1 of them' in ''.join(capsys.readouterr())
+    assert main(['speak', 'ep1']) == 0
+    capsys.readouterr()
+    assert main(draft) == 0 and 'no speech' not in ''.join(capsys.readouterr())
+
+
 def test_captions_are_shown_once(studio):
     ep = studio('  - {name: a, view: ada, lines: [{ada: Hello.}]}\n')
     out = ep.finished / 'ep1.mp4'

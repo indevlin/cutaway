@@ -58,6 +58,7 @@ cutaway render kc0002             # render/kc0002.mp4, with captions and a trans
 
 ## Documentation
 
+- [docs/workflow.md](docs/workflow.md): a film from start to finish
 - [docs/scenes.md](docs/scenes.md): project.yaml and scene.yaml, in full
 - [docs/cards.md](docs/cards.md): title cards, their styles, and making your own
 - [docs/voices.md](docs/voices.md): setting up and using character voices

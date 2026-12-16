@@ -6,6 +6,9 @@ Last updated: 20261215
 
 ## Unreleased
 
+### Added: a walkthrough
+- docs/workflow.md makes a film from start to finish. Tests run its files and check every command in the documentation.
+
 ### Changed: one root, one cache
 - Work is in the config's `root`: `projects/PROJECT/scenes/SCENE/`, with shots, lines and the finished film in the scene's own folder.
 - The config, both Python environments, the models and everything that can be made again are in `~/.local/share/cutaway`.
@@ -15,7 +18,7 @@ Last updated: 20261215
 
 ### Added: cards and styles
 - Cards are named in project.yaml, each with a style, its settings, its length and its sounds. `opening: [series, scene]` puts them round every scene.
-- Eight styles: neon, stencil, banner, plain, strip, terminal, credits and picture, with colours from the project's palette.
+- Nine styles: neon, stencil, banner, plain, strip, terminal, credits, picture and thumb, with colours from the project's palette.
 - Styles of your own, as layers, in a project's `styles/` or the root's. `card` lists, draws, plays, adds and copies them.
 - `card freeze` keeps a card as a clip, so every scene has the same one.
 - A neon word can go out for good, with a `fizzle`.

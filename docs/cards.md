@@ -39,14 +39,38 @@ Words can hold `{name}`, `{subtitle}`, `{title}` and `{number}`.
 | `terminal` | lines typed on an old screen |
 | `credits` | small lines on black, with a logo |
 | `picture` | a finished card of your own, as a picture file |
+| `thumb` | a video thumbnail: one sharp picture, a few big words, the project's subtitle and the scene's number |
 
 ```sh
 cutaway card styles              # all of them, yours included
 cutaway card styles neon         # one, with every setting
 cutaway card sheet               # each drawn with your project's name
 cutaway card add intro terminal  # puts a card in project.yaml, with every setting to change
-cutaway card show scene          # a still; --at SECONDS, --scene SCENE for its title
+cutaway card show scene          # a still; --at SECONDS, --scene SCENE for its title, --out FILE to keep it
 cutaway card play series         # half size, with sound
+```
+
+## Thumbnails
+
+A card doesn't have to be in the film. Put a `thumb` card in project.yaml, so
+every thumbnail matches:
+
+```yaml
+cards:
+  thumb: {style: thumb, accent: cyan}
+```
+
+and its picture and words in each scene.yaml, with the face right of centre:
+
+```yaml
+cards:
+  thumb:
+    behind: {shot: '095937', focus: [38, 45], zoom: 2}
+    text: Whose sweater is this?
+```
+
+```sh
+cutaway card show thumb --scene kc0001 --out ~/kc0001-thumb.jpg
 ```
 
 ## Keeping cards the same

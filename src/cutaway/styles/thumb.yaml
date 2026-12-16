@@ -1,0 +1,16 @@
+about: A video thumbnail. One sharp picture, a few big words, and the series name.
+vars:
+  behind:                        # a view; keep the face to the right of the words
+  text: '{title}'                # two to four words
+  small: '{subtitle} #{number}'
+  color: '#ffffff'
+  accent: '#49d6ff'
+  size: 230
+  width: 52                      # room for the words, as a share of the frame
+fade: [0, 0]
+layers:
+  - {view: $behind}
+  - {box: [0, 0, 100, 100], color: '#000000', alpha: 0.18}
+  - {box: [5, 11.6, 0.7, 8.4], color: $accent}
+  - {text: $small, at: [7, 16], align: left, size: 84, case: upper, color: $accent}
+  - {text: $text, at: [5, 52], align: left, size: $size, leading: 0.98, lines: 3, width: $width, case: upper, color: $color}

@@ -1,5 +1,7 @@
 # Commands
 
+In the order they're used: [workflow.md](workflow.md).
+
 SCENE is a scene's name; `PROJECT/SCENE` when two projects have one called that;
 or a path, which starts with `/`, `~`, `./` or `../`. They all work from any
 folder.
@@ -10,17 +12,17 @@ folder.
 | `new … --template NAME`, `new … --like SCENE` | starts it from another template, or from a scene |
 | `template save SCENE [NAME]` | makes a scene the template, or one called NAME |
 | `template list` | the project's templates |
-| `card …` | title cards: [cards.md](cards.md) |
+| `card [list\|styles\|sheet\|show\|play\|add\|copy\|freeze\|thaw]` | title cards and thumbnails: [cards.md](cards.md) |
 | `projects` | the projects there are, and their scenes |
 | `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
 | `plan SCENE` | the timeline as text: every cut, line and time |
 | `board SCENE` | every cut on one sheet |
-| `check SCENE` | missing pictures, sounds and voices |
+| `check SCENE` | missing pictures, sounds and voices, and frozen cards that are out of date |
 | `still SCENE SECONDS [FILE] [--clean]` | one frame, for a poster or a comic panel; `--clean` leaves out the caption |
 | `speak SCENE [--dry-run] [--tries N] [--match M] [--prune]` | generates lines that have no recording yet |
 | `render SCENE [--draft] [--open] [--captions burn\|file\|none] [--out FILE]` | makes the film |
 | `voice list` | the characters that have voices |
-| `voice audition WHO [MOOD] [--count N] [--act]` | makes candidates for a voice clip |
+| `voice audition WHO [MOOD] [--count N] [--seed N] [--text WORDS] [--act] [--style NOTE]` | makes candidates for a voice clip |
 | `voice play WHO [MOOD] [NUMBER\|kept]` | plays them |
 | `voice keep WHO MOOD NUMBER\|FILE` | makes one of them the clip |
 | `config [set KEY VALUE ...\|get KEY\|path\|init]` | shows or changes the config |
@@ -28,8 +30,10 @@ folder.
 | `list` | the moves, effects, rooms and sounds there are |
 | `doctor` | checks the config, ffmpeg, the GPU and the voice environment |
 
-`voice` commands use the project you're in, or `--project NAME`; `--shared` is
-for voices every project can use.
+`voice`, `card` and `template` commands use the project you're in, or
+`--project NAME`. `--shared` is for voices, and copies of styles, that every
+project can use. `card show` and `card play` take `--scene SCENE` for that
+scene's title, number and cards.
 
 `plan`, `check`, `board`, `still` and `render` also take `--scratch`, which
 fills in missing voices with placeholder speech, for judging timing.

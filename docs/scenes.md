@@ -14,7 +14,7 @@ What every scene shares.
 
 ```yaml
 name: Kumo Crew
-subtitle: Honest Work
+subtitle: Honest Outlaws
 size: [1920, 1080]
 fps: 30
 captions: burn                   # burn | file (only an .srt beside the film) | none
