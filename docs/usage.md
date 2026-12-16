@@ -1,6 +1,6 @@
-# Commands
+# Commands, folders and the config
 
-In the order they're used: [workflow.md](workflow.md).
+In the order they're used: [From nothing to a finished film](workflow.md).
 
 SCENE is a scene's name; `PROJECT/SCENE` when two projects have one called that;
 or a path, which starts with `/`, `~`, `./` or `../`. They all work from any
@@ -20,13 +20,19 @@ folder.
 | `check SCENE` | missing pictures, sounds and voices, and frozen cards that are out of date |
 | `still SCENE SECONDS [FILE] [--clean]` | one frame, for a poster or a comic panel; `--clean` leaves out the caption |
 | `speak SCENE [--dry-run] [--tries N] [--match M] [--prune]` | generates lines that have no recording yet |
-| `render SCENE [--draft] [--open] [--captions burn\|file\|none] [--out FILE]` | makes the film |
+| `targets [SCENE]` | what films can be made for, or what a scene is made for: [targets.md](targets.md) |
+| `render SCENE [--target NAME\|--all] [--draft] [--open] [--captions burn\|file\|none] [--out FILE]` | makes the film |
+| `link SCENE [URL] [--target NAME] [--forget]` | where a film was uploaded |
+| `export [SCENE\|PROJECT]` | writes the [files for other programs](format.md) again |
 | `voice list` | the characters that have voices |
 | `voice audition WHO [MOOD] [--count N] [--seed N] [--text WORDS] [--act] [--style NOTE]` | makes candidates for a voice clip |
 | `voice play WHO [MOOD] [NUMBER\|kept]` | plays them |
 | `voice keep WHO MOOD NUMBER\|FILE` | makes one of them the clip |
 | `config [set KEY VALUE ...\|get KEY\|path\|init]` | shows or changes the config |
 | `clean [PROJECT[/SCENE]]` | empties the cache |
+| `gui [SCENE]` | [the window](window.md) |
+| `tui` | [the terminal interface](terminal.md) |
+| `help [PAGE or WORDS]` | this documentation |
 | `list` | the moves, effects, rooms and sounds there are |
 | `doctor` | checks the config, ffmpeg, the GPU and the voice environment |
 
@@ -36,11 +42,13 @@ project can use. `card show` and `card play` take `--scene SCENE` for that
 scene's title, number and cards.
 
 `plan`, `check`, `board`, `still` and `render` also take `--scratch`, which
-fills in missing voices with placeholder speech, for judging timing.
+fills in missing voices with placeholder speech, for judging timing, and
+`--target`, for one of the scene's other shapes.
 
 ## Where things are
 
-The application's own files:
+The application's own files. On macOS they're in `~/Library/Application
+Support/Cutaway`, and on Windows in `%LOCALAPPDATA%\Cutaway`:
 
 ```
 ~/.local/share/cutaway/
@@ -58,6 +66,7 @@ ROOT/
   voices/NAME/             voices any project can use
   styles/                  card styles any project can use
   projects/PROJECT/
+    cutaway.json           what other programs read about it
     project.yaml           cast, fonts, cards, opening and closing
     voices/NAME/           this project's voices; they come before shared ones
     shots/  art/  fonts/   what its scenes share
@@ -69,7 +78,9 @@ ROOT/
       shots/               its pictures
       masks/  art/         its own, if it has any
       lines/               its generated speech
-      render/              SCENE.mp4, SCENE.transcript.md, captions/SCENE.srt, stills
+      links.yaml           where its films were uploaded
+      render/              SCENE.mp4, SCENE-TARGET.mp4, SCENE.transcript.md, SCENE-poster.jpg,
+                           SCENE.cutaway.json, captions/, stills
 ```
 
 ## Templates

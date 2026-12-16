@@ -12,6 +12,9 @@ voice, adds captions and sound, and writes an .mp4 ready to upload.
 - Every character has one saved voice. Each new line is compared with it and
   tried again if it strays.
 - Without voices it still works: captions are timed to be read.
+- One scene can be several films: a YouTube video, a Short, a Reel, a square post,
+  each with its own framing where it needs one.
+- A window, a terminal interface, and commands.
 - Only what changed is drawn again.
 
 ## Install
@@ -58,12 +61,8 @@ cutaway render kc0002             # render/kc0002.mp4, with captions and a trans
 
 ## Documentation
 
-- [docs/workflow.md](docs/workflow.md): a film from start to finish
-- [docs/scenes.md](docs/scenes.md): project.yaml and scene.yaml, in full
-- [docs/cards.md](docs/cards.md): title cards, their styles, and making your own
-- [docs/voices.md](docs/voices.md): setting up and using character voices
-- [docs/usage.md](docs/usage.md): the commands, the folders and the config
-- [docs/todo.md](docs/todo.md)
+Start at [docs/index.md](docs/index.md). The same pages are in the window's Help
+menu, under `?` in the terminal interface, and in `cutaway help`.
 
 ## Tests
 

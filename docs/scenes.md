@@ -15,7 +15,8 @@ What every scene shares.
 ```yaml
 name: Kumo Crew
 subtitle: Honest Outlaws
-size: [1920, 1080]
+targets: [youtube]               # what films are for: see targets.md
+size: [1920, 1080]               # when there are no targets
 fps: 30
 captions: burn                   # burn | file (only an .srt beside the film) | none
 
@@ -31,12 +32,17 @@ cast:
     face: hidden                 # hidden | seen; see Conversations
     filter: helmet               # helmet | radio | tannoy
     scratch: en-us+m3            # placeholder voice
+    role: Bounty hunter          # these three go with films: see publishing.md
+    about: Mostly harmless.
+    portrait: art/merrick.png
+
+channels: {youtube: 'https://www.youtube.com/@example'}
 
 views: {}                        # views any scene can use
 
 pronounce: {CMDR: Commander}     # written: spoken
 
-look: {shake: 4, vignette: 0.42, contrast: 1.0, warmth: 0, lift: 0, caption_size: 54}
+look: {shake: 4, vignette: 0.42, contrast: 1.0, warmth: 0, lift: 0, caption_size: 54, caption_bottom: 6.5}
 pace: {gap: 0.35, hold_seen: 2.8}
 sound: {room: bar, loudness: -16, room_level: 1, voice_level: 1}
 
@@ -56,6 +62,8 @@ last), `reading` (characters a second for lines with no voice), `hold_hidden`,
 ```yaml
 title: Definitely a rescue
 number: 2
+description: Nyah wakes up somewhere else.   # goes with the film
+tags: [bar]
 
 views:
   nyah-close: {shot: '094453', who: nyah, focus: [41, 52], zoom: 1.7}
@@ -69,7 +77,7 @@ parts:
 
 A scene can have its own `cards`, `palette`, `look`, `pace`, `sound`, `fonts` and
 `pronounce`. They're laid over the project's, so only what differs is written.
-Its own `opening` or `closing` replaces the project's; `false` leaves it out.
+Its own `opening`, `closing` or `targets` replaces the project's; `false` leaves it out.
 
 ## Files
 
@@ -90,6 +98,7 @@ One framing of one picture. `cutaway frame` writes them for you.
 | `shake` | held-camera drift in pixels; 0 is a tripod |
 | `cutout` | lifts someone off the background; below |
 | `like` | start from another view and change some of it |
+| `tall`, `square` | what's different in films of that shape: [targets.md](targets.md) |
 | `loose` | lets the camera look past the picture's edge |
 
 A move as steps goes through several framings. What a step leaves out stays as
@@ -131,6 +140,9 @@ Each has a `name` and one of `view`, `talk` or `card`.
   lines: []
   sounds: []
 ```
+
+`only: shorts` and `except: [shorts]` keep a part to some [targets](targets.md), or
+out of them.
 
 Without `for`, a part lasts as long as its lines. `lead` and `tail` set the
 silence around them.

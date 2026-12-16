@@ -77,7 +77,7 @@ def views(ep: Scene, card: str) -> list[View]:
     for layer in filter(shown, resolved(ep, card)['layers']):
         spec = layer['view'] if 'view' in layer else layer.get('behind')
         if spec:
-            out.append(make_view(spec, ep.views, f'card {card!r}'))
+            out.append(make_view(spec, ep.views, f'card {card!r}', shape=ep.shape))
     return out
 
 
@@ -226,7 +226,7 @@ class Card:
     def draw_view(self, n, layer, im, s, length):
         from .picture import dim
 
-        v = make_view(layer['view'], self.ep.views, f'card {self.name!r}')
+        v = make_view(layer['view'], self.ep.views, f'card {self.name!r}', shape=self.ep.shape)
         return dim(self.p.blur(self.p.view(v, s, length, 0), self.number(layer, 'blur', 0)), self.number(layer, 'dim', 1))
 
     def draw_art(self, n, layer, im, s, length):
@@ -346,7 +346,7 @@ class Card:
             out = np.empty((size[1], size[0], 3), np.uint8)
             out[:] = (colour(self.ep, layer.get('ground', '#3a3f3f')) * 255).round()
             return out
-        v = make_view(layer['behind'], self.ep.views, f'card {self.name!r}')
+        v = make_view(layer['behind'], self.ep.views, f'card {self.name!r}', shape=self.ep.shape)
         im = opaque(str(self.ep.picture(v.shot)))
         return look(im, matrix(im.shape, size, *v.focus, v.zoom, v.roll, (0, 0), v.loose), size)
 

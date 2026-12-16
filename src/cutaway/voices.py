@@ -39,7 +39,7 @@ class VoiceError(RuntimeError):
 
 def voice_python() -> Path:
     '''The Python that has the speech model.'''
-    return config.voice_env() / 'bin' / 'python'
+    return config.voice_env() / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
 
 
 def worker_env() -> dict[str, str]:
@@ -171,7 +171,7 @@ def line_path(ep: Scene, line: Line) -> Optional[Path]:
 
 def scratch_path(ep: Scene, line: Line) -> Path:
     h = hashlib.sha1(json.dumps([ep.person(line.who).scratch, spoken_text(ep, line)]).encode()).hexdigest()[:12]
-    return ep.build / 'scratch' / f'{voice_id(line.who)}-{h}.wav'
+    return config.cache() / ep.project_dir.name / ep.id / 'scratch' / f'{voice_id(line.who)}-{h}.wav'
 
 
 def own_recording(ep: Scene, line: Line) -> Optional[Path]:

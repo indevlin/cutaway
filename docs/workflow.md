@@ -180,13 +180,23 @@ cutaway render ds0001
 | File | For |
 |---|---|
 | `ds0001.mp4` | uploading; captions are in the picture |
+| `ds0001-poster.jpg` | the thumbnail, from the scene's `thumb` card |
 | `ds0001.transcript.md` | a web page |
+| `ds0001.cutaway.json` | a website's program to read: [Uploading](publishing.md) |
 | `captions/ds0001.srt` | search and translation. With captions in the picture already, anyone who turns subtitles on sees both |
+
+For an upright version as well, [targets.md](targets.md):
+
+```sh
+cutaway frame ds0001 --target shorts
+cutaway render ds0001 --target shorts
+```
 
 ## 8. Make the pictures that go with it
 
-The thumbnail, from the scene's `thumb` card. Two to four words that make
-someone curious work better than the title, which is shown beside it anyway:
+The thumbnail is made from the scene's `thumb` card. Two to four words that make
+someone curious work better than the title, which is shown beside it anyway.
+To see it without rendering:
 
 ```sh
 cutaway card show thumb --scene ds0001 --out ~/ds0001-thumb.jpg
@@ -204,7 +214,15 @@ An upright portrait, from a frame where they're in the middle:
 magick ~/ds0001-still.jpg -gravity center -crop 864x1080+0+0 +repage ~/hana.webp
 ```
 
-## 9. Keep what can't be made again
+## 9. Upload it
+
+On the service's own page. Then keep the address with the scene:
+
+```sh
+cutaway link ds0001 https://youtu.be/aBcDeFgHiJk
+```
+
+## 10. Keep what can't be made again
 
 Back up the project's folder, or keep it in git without `shots/` and `render/`.
 `voices/` and `lines/` matter most: generating them again gives a different

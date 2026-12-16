@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 import yaml
 
-from . import config
+from . import config, targets
 from .identity import SLUG
 from .styles import TIMING
 
@@ -132,6 +132,10 @@ class Scene:
     size: tuple[int, int] = (1920, 1080)
     fps: int = 30
     captions: str = 'burn'
+    target: Optional[targets.Target] = None
+    targets: dict[str, targets.Target] = field(default_factory=dict)
+    description: str = ''
+    tags: list[str] = field(default_factory=list)
 
     @property
     def id(self) -> str:
@@ -142,8 +146,22 @@ class Scene:
         return self.project_path.parent
 
     @property
+    def main(self) -> bool:
+        '''Whether this is the scene's first version, whose files have its plain name.'''
+        return self.target is None or self.target.name == next(iter(self.targets), '')
+
+    @property
+    def shape(self) -> str:
+        return self.target.shape if self.target else 'wide'
+
+    @property
+    def stem(self) -> str:
+        return self.id if self.main else f'{self.id}-{self.target.name}'
+
+    @property
     def build(self) -> Path:
-        return config.cache() / self.project_dir.name / self.id
+        base = config.cache() / self.project_dir.name / self.id
+        return base if self.main else base / self.target.name
 
     @property
     def cutouts(self) -> Path:
@@ -165,7 +183,9 @@ class Scene:
 
     def frozen(self, card: str) -> Optional[Path]:
         '''The finished clip of a card that has been frozen.'''
-        return self.project_dir / 'cards' / f'{card}.mp4' if frozen_note(self.project_dir, card) else None
+        note = frozen_note(self.project_dir, card)
+        w, h = note.get('size', self.size) if note else (0, 1)
+        return self.project_dir / 'cards' / f'{card}.mp4' if note and abs(w / h - self.size[0] / self.size[1]) < 0.01 else None
 
     def voice(self, name: str) -> Path:
         return voice_folder(self.project_dir, name)
@@ -235,8 +255,8 @@ def _known(cls, data: dict, where: str) -> dict:
     return data
 
 
-def make_view(data: Any, views: dict[str, View], where: str, name: str = '') -> View:
-    '''A view's name, or a mapping; ``like`` starts from a named one.'''
+def make_view(data: Any, views: dict[str, View], where: str, name: str = '', shape: str = 'wide') -> View:
+    '''A view's name, or a mapping; ``like`` starts from a named one. ``tall`` and ``square`` are laid over it in films of that shape.'''
     if isinstance(data, str):
         if data in views:
             return views[data]
@@ -244,6 +264,9 @@ def make_view(data: Any, views: dict[str, View], where: str, name: str = '') -> 
     if not isinstance(data, dict):
         raise SceneError(f'{where}: a view is a name or a mapping')
     data = dict(data)
+    own = {k: data.pop(k) for k in ('tall', 'square') if k in data}
+    if shape in own:
+        data.update(own[shape] or {})
     base = {}
     if 'like' in data:
         like = data.pop('like')
@@ -296,7 +319,7 @@ def make_item(data: Any, cast: dict[str, Person], where: str):
 KEYED = ('blur', 'double', 'eyes', 'dim', 'light')
 
 
-def make_part(data: dict, n: int, ep_views: dict[str, View], cast: dict[str, Person]) -> Part:
+def make_part(data: dict, n: int, ep_views: dict[str, View], cast: dict[str, Person], shape: str = 'wide') -> Part:
     data = dict(data)
     name = str(data.pop('name', f'part-{n + 1}'))
     where = f'part {name!r}'
@@ -305,10 +328,10 @@ def make_part(data: dict, n: int, ep_views: dict[str, View], cast: dict[str, Per
     if len(kinds) != 1:
         raise SceneError(f'{where}: needs one of view, talk or card')
     if 'view' in data:
-        part.view = make_view(data.pop('view'), ep_views, where)
+        part.view = make_view(data.pop('view'), ep_views, where, shape=shape)
     elif 'talk' in data:
         talk = data.pop('talk')
-        part.talk = [make_view(v, ep_views, f'{where} view {i + 1}') for i, v in enumerate(talk if isinstance(talk, list) else [talk])]
+        part.talk = [make_view(v, ep_views, f'{where} view {i + 1}', shape=shape) for i, v in enumerate(talk if isinstance(talk, list) else [talk])]
         if not part.talk:
             raise SceneError(f'{where}: talk needs at least one view')
     else:
@@ -374,8 +397,28 @@ def frozen_note(project: Path, name: str) -> dict:
     return json.loads(note.read_text(encoding='utf-8')) if clip.is_file() and note.is_file() else {}
 
 
-def make_parts(data: list, views: dict[str, View], cast: dict[str, Person], cards: dict, project: Path) -> list[Part]:
-    parts = [make_part(card_part(p, cards, project), n, views, cast) for n, p in enumerate(data)]
+def wanted(part: Any, target: str, known: dict) -> bool:
+    '''only: and except: name the targets a part is in, or is left out of.'''
+    if not isinstance(part, dict):
+        return True
+    for key, rule in (('only', lambda names: target in names), ('except', lambda names: target not in names)):
+        names = part.get(key)
+        if names:
+            names = [names] if isinstance(names, str) else [str(n) for n in names]
+            for n in names:
+                if n not in known and n not in targets.BUILT_IN:
+                    raise SceneError(f'part {part.get("name", "")!r}: {key} names {n!r}, which is not a target')
+            if not rule(names):
+                return False
+    return True
+
+
+def make_parts(data: list, views: dict[str, View], cast: dict[str, Person], cards: dict, project: Path, target: Optional[targets.Target] = None, known: Optional[dict] = None) -> list[Part]:
+    kept = [p for p in data if wanted(p, target.name if target else '', known or {})]
+    kept = [{k: v for k, v in p.items() if k not in ('only', 'except')} if isinstance(p, dict) else p for p in kept]
+    if not kept:
+        raise SceneError(f'nothing is left for {target.name if target else "it"}: every part is only for other targets')
+    parts = [make_part(card_part(p, cards, project), n, views, cast, target.shape if target else 'wide') for n, p in enumerate(kept)]
     names = [p.name for p in parts]
     twice = {n for n in names if names.count(n) > 1}
     if twice:
@@ -383,8 +426,8 @@ def make_parts(data: list, views: dict[str, View], cast: dict[str, Person], card
     return parts
 
 
-def load(where: Path) -> Scene:
-    '''Opens a scene's folder, or its scene.yaml.'''
+def load(where: Path, target: str = '') -> Scene:
+    '''Opens a scene's folder, or its scene.yaml, as one of its targets.'''
     where = Path(where).expanduser().resolve()
     path = where / 'scene.yaml' if where.is_dir() else where
     if not path.is_file():
@@ -392,11 +435,26 @@ def load(where: Path) -> Scene:
     project_path = path.parent.parent.parent / 'project.yaml'
     if path.parent.parent.name != 'scenes' or not project_path.is_file():
         raise SceneError(f'{path.parent} is not in a project: that is PROJECT/project.yaml and PROJECT/scenes/SCENE/scene.yaml')
-    return assemble(path, project_path, read_yaml(project_path), read_yaml(path))
+    return assemble(path, project_path, read_yaml(project_path), read_yaml(path), target)
 
 
-def assemble(path: Path, project_path: Path, project: dict, data: dict) -> Scene:
+def pick(project: dict, data: dict, name: str) -> tuple[Optional[targets.Target], dict[str, targets.Target]]:
+    '''The target asked for, else the first, with all of them. A scene's own list replaces the project's.'''
+    given = data['targets'] if 'targets' in data else data.get('target', project.get('targets', project.get('target')))
+    try:
+        found = targets.read(given)
+        if name and name not in found:
+            found = {**found, name: targets.make(name, None)}
+            if not given:
+                found = {'web': targets.make('web', {'size': data.get('size', project.get('size', (1920, 1080)))}), **found}
+    except targets.TargetError as exc:
+        raise SceneError(str(exc)) from exc
+    return found.get(name) or next(iter(found.values()), None), found
+
+
+def assemble(path: Path, project_path: Path, project: dict, data: dict, target: str = '') -> Scene:
     '''A scene from what its files say. path need not exist.'''
+    made_for, known = pick(project, data, target)
     cast = {}
     for key, value in {**(project.get('cast') or {}), **(data.get('cast') or {})}.items():
         value = {k: v for k, v in (value or {}).items() if k in Person.__dataclass_fields__}
@@ -405,7 +463,9 @@ def assemble(path: Path, project_path: Path, project: dict, data: dict) -> Scene
     views: dict[str, View] = {}
     for source, origin in ((project.get('views'), project_path.name), (data.get('views'), path.name)):
         for key, value in (source or {}).items():
-            views[str(key)] = make_view(value, views, f'{origin} view {key!r}', str(key))
+            if made_for and isinstance(value, dict):
+                value = {**value, **(made_for.views.get(key) or {})}
+            views[str(key)] = make_view(value, views, f'{origin} view {key!r}', str(key), made_for.shape if made_for else 'wide')
     for v in views.values():
         for who in v.who:
             if who not in cast:
@@ -419,12 +479,16 @@ def assemble(path: Path, project_path: Path, project: dict, data: dict) -> Scene
     for name in data.get('cards') or {}:
         if frozen_note(project_path.parent, str(name)):
             raise SceneError(f'{path}: the {name} card is frozen, so a scene cannot change it; take it out of cards, or {SLUG} card thaw {name}')
-    parts = make_parts([*around[0], *own, *around[1]], views, cast, settings.get('cards') or {}, project_path.parent)
-    captions = data.get('captions', project.get('captions', 'burn'))
+    if made_for and made_for.look:
+        settings = {**settings, 'look': {**(settings.get('look') or {}), **made_for.look}}
+    parts = make_parts([*around[0], *own, *around[1]], views, cast, settings.get('cards') or {}, project_path.parent, made_for, known)
+    captions = made_for.captions if made_for and made_for.captions else data.get('captions', project.get('captions', 'burn'))
     captions = {False: 'none', True: 'burn'}.get(captions, captions)
     if captions not in ('burn', 'file', 'none'):
         raise SceneError('captions is burn, file or none')
     return Scene(
         path=path, project_path=project_path, title=str(data.get('title', path.parent.name)), number=int(data.get('number', 0)),
         settings=settings, cast=cast, views=views, parts=parts,
-        size=tuple(data.get('size', project.get('size', (1920, 1080)))), fps=int(data.get('fps', project.get('fps', 30))), captions=captions)
+        size=made_for.size if made_for else tuple(data.get('size', project.get('size', (1920, 1080)))),
+        fps=int((made_for.fps if made_for else 0) or data.get('fps', project.get('fps', 30))), captions=captions,
+        target=made_for, targets=known, description=str(data.get('description') or ''), tags=[str(t) for t in data.get('tags') or []])

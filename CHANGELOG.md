@@ -4,6 +4,34 @@ Last updated: 20261215
 
 ---
 
+## Unreleased
+
+### Added: targets
+- `targets:` in project.yaml or scene.yaml says what a film is for: `youtube`, `shorts`, `reels`, `tiktok`, `feed`, `square`, `twitch`, `web`, or a shape of your own. `render --all` makes one film for each.
+- A view can be framed again for upright and square films with `tall:` and `square:`, and a part kept to some targets with `only:` and `except:`.
+- `check` says when a film is too long for where it's going, and when people side by side have no framing for an upright film.
+- Projects without `targets` render as before.
+
+### Added: files for other programs
+- A finished render also writes a poster, WebVTT subtitles, `SCENE.cutaway.json` and the project's `cutaway.json`: docs/format.md. `export` writes them again without rendering.
+- `link` keeps the address a film was uploaded to.
+
+### Added: a window
+- `cutaway gui`: any frame of a scene, its script, framing by eye, storyboard, films and addresses, cards and voices.
+
+### Added: a terminal interface
+- `cutaway tui`: the plan of each scene, and every job on a key.
+
+### Added: documentation in the program
+- docs/index.md, in the window's Help menu, under `?` in the terminal interface, and as `cutaway help`.
+
+### Changed
+- `look.caption_bottom` sets how far up the captions sit.
+- `install.sh` installs the window and the terminal interface; `--commands-only` leaves them out.
+- On macOS and Windows the application's own files go where those systems keep them.
+
+---
+
 ## Released in 20261215
 
 ### Added: a walkthrough

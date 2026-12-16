@@ -14,7 +14,7 @@ from typing import Callable, Optional
 import cv2
 
 from . import cards, cutout, sound
-from .director import Cut, Timeline, describe, fingerprint, subtitles, timeline, transcript
+from .director import Cut, Timeline, describe, fingerprint, subtitles, timeline, transcript, webvtt
 from .model import Scene, SceneError
 from .picture import Painter
 
@@ -116,6 +116,8 @@ def cut_out(ep: Scene, views: list) -> None:
 
 
 def render(ep: Scene, tl: Timeline, out: Path, draft: bool = False, log: Callable[[str], None] = print, workers: int = 0) -> Path:
+    from . import publish
+
     scale, quality, preset = (0.5, 28, 'veryfast') if draft else (1.0, 18, 'medium')
     folder = ep.build / ('draft' if draft else 'cuts')
     folder.mkdir(parents=True, exist_ok=True)
@@ -156,8 +158,13 @@ def render(ep: Scene, tl: Timeline, out: Path, draft: bool = False, log: Callabl
         srt, other = (apart, beside) if ep.captions == 'burn' else (beside, apart)
         srt.parent.mkdir(exist_ok=True)
         srt.write_text(subtitles(ep, tl), encoding='utf-8')
+        srt.with_suffix('.vtt').write_text(webvtt(ep, tl), encoding='utf-8')
         other.unlink(missing_ok=True)
-        out.with_suffix('.transcript.md').write_text(transcript(ep, tl), encoding='utf-8')
+        other.with_suffix('.vtt').unlink(missing_ok=True)
+        if ep.main or out.parent != ep.finished:
+            out.with_suffix('.transcript.md').write_text(transcript(ep, tl), encoding='utf-8')
+        if out.parent == ep.finished:
+            publish.export(ep, publish.film(ep, tl, out))
     return out
 
 

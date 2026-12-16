@@ -1,6 +1,7 @@
 '''Where everything is.
 
-    ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME
+    ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME;
+                                ~/Library/Application Support/Cutaway or %LOCALAPPDATA%\\Cutaway elsewhere
       config.yaml
       app/  voice/  models/     Python environments and the speech models
       cache/PROJECT/SCENE/      everything that can be made again
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -37,7 +39,13 @@ class ConfigError(ValueError):
 
 def home() -> Path:
     given = os.environ.get(f'{ENV_PREFIX}_HOME')
-    return Path(given).expanduser() if given else Path(os.environ.get('XDG_DATA_HOME') or '~/.local/share').expanduser() / SLUG
+    if given:
+        return Path(given).expanduser()
+    if sys.platform == 'win32':
+        return Path(os.environ.get('LOCALAPPDATA') or '~/AppData/Local').expanduser() / NAME
+    if sys.platform == 'darwin':
+        return Path('~/Library/Application Support').expanduser() / NAME
+    return Path(os.environ.get('XDG_DATA_HOME') or '~/.local/share').expanduser() / SLUG
 
 
 def path() -> Path:

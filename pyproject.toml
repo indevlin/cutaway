@@ -16,7 +16,12 @@ dependencies = [
     "opencv-python-headless>=4.9",
     "Pillow>=10.0",
     "PyYAML>=6.0",
+    "rich>=13.0",
 ]
+
+[project.optional-dependencies]
+gui = ["PySide6-Essentials>=6.10.1", "markdown-it-py>=3.0"]
+tui = ["textual>=0.80"]
 
 [project.scripts]
 cutaway = "cutaway.cli:main"
@@ -25,7 +30,7 @@ cutaway = "cutaway.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cutaway = ["fonts/*", "styles/*.yaml"]
+cutaway = ["fonts/*", "styles/*.yaml", "gui/icons/*.svg"]
 
 [tool.setuptools.dynamic]
 version = { file = "version" }

@@ -30,7 +30,7 @@ def test_everything_made_again_is_in_the_cache(studio, tmp_path, monkeypatch):
         main(command)
     assert {p for p in (tmp_path / 'work').rglob('*')} == before
     assert main(['render', 'ep1', '--jobs', '1']) == 0 and main(['still', 'ep1', '0.5']) == 0
-    assert {p.name for p in ep.finished.iterdir()} == {'ep1.mp4', 'captions', 'ep1.transcript.md', 'ep1-0.5.png'}
+    assert {p.name for p in ep.finished.iterdir()} == {'ep1.mp4', 'captions', 'ep1.transcript.md', 'ep1.cutaway.json', 'ep1-poster.jpg', 'ep1-0.5.png'}
     assert main(['clean', 'show/ep1']) == 0 and not ep.build.exists()
     assert main(['clean']) == 0 and config.cache().is_dir() and not list(config.cache().iterdir())
     assert main(['clean', '../..']) == 2 and ep.path.is_file()

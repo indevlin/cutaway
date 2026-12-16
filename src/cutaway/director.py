@@ -259,6 +259,17 @@ def subtitles(ep: Scene, tl: Timeline) -> str:
     return '\n'.join(out)
 
 
+def webvtt(ep: Scene, tl: Timeline) -> str:
+    '''The same for a web page's player.'''
+    out = ['WEBVTT\n']
+    for s in tl.spoken:
+        who = ep.person(s.line.who).name
+        for a, b, text in s.captions:
+            text = text.replace('&', '&amp;').replace('<', '&lt;')
+            out.append(f'{stamp(a, ".")} --> {stamp(b, ".")}\n{who + ": " if who else ""}{text}\n')
+    return '\n'.join(out)
+
+
 def transcript(ep: Scene, tl: Timeline) -> str:
     out = []
     for s in tl.spoken:

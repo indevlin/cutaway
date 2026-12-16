@@ -20,7 +20,7 @@ from .picture import Painter
 SKIP = ('shots', 'lines', 'render')
 
 
-def card_scene(project: Path, name: str, scene: Optional[Path] = None, cards_too: Optional[dict] = None) -> Scene:
+def card_scene(project: Path, name: str, scene: Optional[Path] = None, cards_too: Optional[dict] = None, target: str = '') -> Scene:
     '''A scene holding one card and nothing else, titled like a real one when given it.'''
     settings = read_yaml(project / 'project.yaml')
     if cards_too:
@@ -28,7 +28,7 @@ def card_scene(project: Path, name: str, scene: Optional[Path] = None, cards_too
     data = read_yaml(scene / 'scene.yaml') if scene else {'title': 'The title of a scene', 'number': 2}
     data = {**data, 'opening': False, 'closing': False, 'parts': [name]}
     path = (scene or project / 'scenes' / 'cards') / 'scene.yaml'
-    return assemble(path, project / 'project.yaml', settings, data)
+    return assemble(path, project / 'project.yaml', settings, data, target)
 
 
 def still(ep: Scene, at: Optional[float] = None, scale: float = 1.0) -> np.ndarray:
@@ -116,7 +116,7 @@ def freeze(project: Path, name: str) -> Path:
     if proc.wait():
         tmp.unlink(missing_ok=True)
         raise SceneError(f'ffmpeg stopped on the {name} card')
-    note = {'made_from': cards.fingerprint(ep, name), 'card': {**ep.option(f'cards.{name}'), 'for': length}}
+    note = {'made_from': cards.fingerprint(ep, name), 'card': {**ep.option(f'cards.{name}'), 'for': length}, 'size': list(ep.size)}
     tmp.replace(folder / f'{name}.mp4')
     (folder / f'{name}.json').write_text(json.dumps(note, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     return folder / f'{name}.mp4'

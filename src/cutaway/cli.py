@@ -8,16 +8,17 @@ import os
 import shutil
 import subprocess
 import sys
+import webbrowser
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, cardshop, config, picker, styles, voices
+from . import NAME, SLUG, __version__, cardshop, checks, config, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
 from .model import Scene, SceneError, frozen_note, load, pictures, read_yaml, voice_folder
 from .picture import EFFECTS
-from .render import prepare, render, still, storyboard
-from .sound import ROOMS, SOUNDS, find
+from .render import render, still, storyboard
+from .sound import ROOMS, SOUNDS
 from .styles import StyleError
 from .voices import Voice, VoiceError
 
@@ -41,8 +42,12 @@ def fail(s: str) -> None:
 
 
 def show(path: Path) -> None:
-    if shutil.which('xdg-open') and (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
-        subprocess.Popen(['xdg-open', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    '''Opens a file in whatever the desktop uses for it.'''
+    if sys.platform.startswith('linux'):
+        if shutil.which('xdg-open') and (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+            subprocess.Popen(['xdg-open', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        webbrowser.open(Path(path).resolve().as_uri())
 
 
 def spelled_out(name: str) -> bool:
@@ -88,7 +93,7 @@ def located(name: str) -> Path:
 
 
 def opened(a) -> Scene:
-    return load(located(a.scene))
+    return load(located(a.scene), getattr(a, 'target', '') or '')
 
 
 def planned(ep: Scene, a) -> Timeline:
@@ -104,6 +109,7 @@ PROJECT = '''\
 name: {name}
 subtitle: ''
 captions: burn              # burn | file | none; file writes only the .srt
+targets: [youtube]          # {slug} targets lists them; the first is the main one
 
 palette:                    # names for colours, to use in any card
   main: '#ffc45c'
@@ -286,7 +292,7 @@ def cmd_frame(a) -> int:
     if spelled_out(a.where) and given.is_dir() and not (given / 'scene.yaml').is_file():
         files, title, size, out = pictures(given.resolve()), given.resolve().name, (1920, 1080), config.cache() / f'framing-{given.resolve().name}.html'
     else:
-        ep = load(located(a.where))
+        ep = load(located(a.where), a.target)
         files, title, size, out = [p for folder in ep.shots for p in pictures(folder)], ep.id, ep.size, ep.build / 'framing.html'
         if not files:
             raise SceneError(f'no pictures in {ep.shots[0]}')
@@ -315,26 +321,8 @@ def cmd_plan(a) -> int:
 def cmd_check(a) -> int:
     ep = opened(a)
     tl = planned(ep, a)
-    problems = []
-    for check in (lambda: prepare(ep, tl), *(lambda n=h.sound.name: find(ep, n) if n not in SOUNDS else None for h in tl.heard)):
-        try:
-            check()
-        except SceneError as exc:
-            problems.append(str(exc))
-    for at in [cut.start + cut.length / 2 for cut in tl.cuts]:
-        try:
-            still(ep, tl, at, scale=0.125)
-        except SceneError as exc:
-            problems.append(str(exc))
-    for name in cardshop.stale(ep.project_dir):
-        problems.append(f'the {name} card has changed since it was frozen: {SLUG} card freeze {name}, or {SLUG} card thaw {name}')
-    todo, silent = voices.missing(ep)
-    if todo:
-        problems.append(f'{len(todo)} line(s) to generate: {SLUG} speak {a.scene}')
-    if silent:
-        lacking = sorted({f'{ep.person(s.who).name or "the announcer"} ({s.mood or voices.HOME_MOOD})' for s in silent})
-        problems.append(f'no voice yet for {", ".join(lacking)}; their lines are captions only')
-    for p in dict.fromkeys(problems):
+    problems = checks.problems(ep, tl, a.scene)
+    for p in problems:
         warn(p)
     if not problems:
         ok('nothing wrong')
@@ -365,6 +353,17 @@ def cmd_still(a) -> int:
 
 
 def cmd_render(a) -> int:
+    where = located(a.scene)
+    if a.all and (a.target or a.out):
+        fail('--all makes every target; leave out --target and --out')
+        return 2
+    for name in list(load(where).targets) or [''] if a.all else [a.target or '']:
+        a.target = name
+        one_film(a)
+    return 0
+
+
+def one_film(a) -> None:
     ep = opened(a)
     if a.captions:
         ep.captions = a.captions
@@ -373,15 +372,81 @@ def cmd_render(a) -> int:
     if silent:
         todo = voices.missing(ep)[0]
         warn(f'{len(silent)} of {len(tl.spoken)} lines have no speech' + (f': {SLUG} speak {ep.id} makes {len(todo)} of them' if todo else ', and no voice to make it with'))
-    out = Path(a.out) if a.out else ep.build / 'draft.mp4' if a.draft else ep.finished / f'{ep.id}.mp4'
+    if ep.target and ep.target.longest and tl.end > ep.target.longest:
+        warn(f'{ep.target.name}: past {clock(ep.target.longest)}, {ep.target.why}')
+    out = Path(a.out) if a.out else ep.build / 'draft.mp4' if a.draft else ep.finished / f'{ep.stem}.mp4'
     path = render(ep, tl, out, a.draft, workers=a.jobs)
-    ok(f'{path}  {clock(tl.end)}, {path.stat().st_size / 1e6:.1f} MB')
+    ok(f'{path}  {clock(tl.end)}, {ep.size[0]} x {ep.size[1]}, {path.stat().st_size / 1e6:.1f} MB')
     if a.open:
         show(path)
+
+
+def cmd_targets(a) -> int:
+    if a.scene:
+        ep = load(located(a.scene))
+        for n, t in enumerate(ep.targets.values()):
+            print(f'{"*" if n == 0 else " "} {t.name:10} {t.size[0]} x {t.size[1]}  {t.aspect:6} {t.about}')
+        if not ep.targets:
+            print(f'none set; films are {ep.size[0]} x {ep.size[1]}. targets: [youtube, shorts] in project.yaml or scene.yaml sets them')
+        return 0
+    for t in targets.BUILT_IN.values():
+        print(f'{t.name:10} {t.size[0]:4} x {t.size[1]:4}  {t.aspect:6} {t.about}' + (f'; past {clock(t.longest)}, {t.why}' if t.longest else ''))
     return 0
 
 
+def cmd_link(a) -> int:
+    ep = load(located(a.scene))
+    if not a.url and not a.forget:
+        for t, u in publish.links(ep).items():
+            print(f'{t:10} {u}')
+        return 0
+    if a.forget and not a.target:
+        fail('--forget needs --target')
+        return 2
+    t = publish.link(ep, '' if a.forget else a.url, a.target or '')
+    ok(f'{ep.id} {t}: ' + ('forgotten' if a.forget else a.url))
+    return 0
+
+
+def cmd_export(a) -> int:
+    '''A scene, or every scene of a project.'''
+    folder = Path(a.what).expanduser() if spelled_out(a.what or '') else None
+    if not a.what or (folder and (folder / 'project.yaml').is_file()) or (not folder and (config.projects() / a.what / 'project.yaml').is_file()):
+        project = folder or (project_folder(a.what) if a.what else project_folder())
+        for p in sorted(project.glob('scenes/*/scene.yaml')):
+            ok(f'wrote {publish.export(load(p))}')
+        ok(f'wrote {publish.index(project)}')
+        return 0
+    ok(f'wrote {publish.export(load(located(a.what)))}')
+    return 0
+
+
+def cmd_help(a) -> int:
+    from .helpdocs import book, command
+
+    return command(book(), a.words, SLUG)
+
+
+def cmd_tui(_a) -> int:
+    try:
+        from .tui import run
+    except ImportError as exc:
+        fail(f'the full-screen interface needs textual: pip install textual ({exc})')
+        return 1
+    return run()
+
+
+def cmd_gui(a) -> int:
+    try:
+        from .gui.main import run
+    except ImportError as exc:
+        fail(f'the window needs PySide6: pip install PySide6-Essentials ({exc})')
+        return 1
+    return run(a.scene or '')
+
+
 def cmd_list(_a) -> int:
+    print('targets  ' + ', '.join(targets.BUILT_IN) + ', or your own')
     print('moves    ' + ', '.join(MOVES) + ', or a list of steps')
     print('effects  ' + ', '.join(EFFECTS))
     print('rooms    ' + ', '.join(ROOMS) + ', none')
@@ -552,11 +617,12 @@ def parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest='command', metavar='COMMAND')
 
     def add(name: str, fn, text: str, scene: bool = True):
-        p = sub.add_parser(name, help=text, description=text)
+        p = sub.add_parser(name, help=text, description=text, add_help=name != 'help')
         p.set_defaults(fn=fn)
         if scene:
             p.add_argument('scene', help='a scene: its name, PROJECT/SCENE, or a path')
             p.add_argument('--scratch', action='store_true', help='placeholder speech for lines with no voice')
+            p.add_argument('--target', default='', metavar='NAME', help='the version for this target (default: the first)')
         return p
 
     p = add('new', cmd_new, 'start a scene', False)
@@ -581,6 +647,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--no-open', action='store_true')
     p = add('frame', cmd_frame, 'open a page for framing shots by eye', False)
     p.add_argument('where', help='a scene folder, or a folder of pictures')
+    p.add_argument('--target', default='', metavar='NAME', help="frame for this target's shape")
     p.add_argument('--out')
     p.add_argument('--no-open', action='store_true')
     add('plan', cmd_plan, 'print the timeline: every cut, line and time')
@@ -597,6 +664,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--draft', action='store_true', help='half size, quickly')
     p.add_argument('--out')
     p.add_argument('--captions', choices=['burn', 'file', 'none'])
+    p.add_argument('--all', action='store_true', help='a film for every target')
     p.add_argument('--jobs', type=int, default=0, help='cuts drawn at once (default: one per core)')
     p.add_argument('--open', action='store_true')
     add('list', cmd_list, 'the moves, effects, rooms and sounds there are', False)
@@ -618,6 +686,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--tries', type=int, default=4, help='most attempts at a line that strays from its voice')
     p.add_argument('--match', type=float, default=voices.MATCH, help='how alike is close enough, 0 to 1')
     p.add_argument('--prune', action='store_true', help='delete lines the scene no longer uses')
+    p = add('targets', cmd_targets, 'what films can be made for, or what a scene is made for', False)
+    p.add_argument('scene', nargs='?')
+    p = add('link', cmd_link, 'keep the address a film was uploaded to', False)
+    p.add_argument('scene')
+    p.add_argument('url', nargs='?', help='leave it out to list them')
+    p.add_argument('--target', default='', metavar='NAME', help='which version (default: worked out from the address)')
+    p.add_argument('--forget', action='store_true')
+    p = add('export', cmd_export, 'write the files a website is made from: poster, films, addresses, cast', False)
+    p.add_argument('what', nargs='?', default='', help='SCENE, PROJECT or PROJECT/SCENE (default: the project you are in)')
     add('projects', cmd_projects, 'the projects there are, and their scenes', False)
     p = add('config', cmd_config, 'show or change where things are kept', False)
     p.add_argument('action', nargs='?', default='show', choices=['show', 'get', 'set', 'path', 'init'])
@@ -625,6 +702,11 @@ def parser() -> argparse.ArgumentParser:
     p = add('clean', cmd_clean, 'empty the cache; everything in it can be made again', False)
     p.add_argument('what', nargs='?', default='', help='PROJECT or PROJECT/SCENE')
     add('doctor', cmd_doctor, 'check the config, ffmpeg, the GPU and the voice environment', False)
+    add('tui', cmd_tui, 'the full-screen interface', False)
+    p = add('gui', cmd_gui, 'the window', False)
+    p.add_argument('scene', nargs='?')
+    p = add('help', cmd_help, 'read or search the documentation', False)
+    p.add_argument('words', nargs='*', metavar='PAGE|WORDS')
     return ap
 
 
@@ -639,7 +721,7 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         sys.stderr.close()
         return 0
-    except (SceneError, StyleError, VoiceError, ConfigError, OSError, subprocess.CalledProcessError) as exc:
+    except (SceneError, StyleError, VoiceError, ConfigError, targets.TargetError, OSError, subprocess.CalledProcessError) as exc:
         fail(str(exc))
         return 1
     except KeyboardInterrupt:

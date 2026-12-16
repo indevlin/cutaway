@@ -77,7 +77,7 @@ class Painter:
     def __init__(self, ep: Scene, scale: float = 1.0, captions: Optional[bool] = None):
         self.ep = ep
         self.size = (int(ep.size[0] * scale) // 2 * 2, int(ep.size[1] * scale) // 2 * 2)
-        self.k = self.size[1] / 1080  # output pixels for each one at 1080p
+        self.k = min(self.size) / 1080  # output pixels for each one at 1080p, whichever way up
         self.captions = ep.captions == 'burn' if captions is None else captions
         w, h = self.size
         self._x = np.linspace(-1, 1, w // 4, dtype=np.float32)[None, :]
@@ -225,7 +225,7 @@ class Painter:
         p = self.ep.person(s.line.who)
         quiet = not p.name
         art = self.words(text, '' if quiet else f'{p.name}:  ', p.color, p.color if quiet else '#ffffff', 'captions', float(self.ep.option('look.caption_size', 54)))
-        self.lay(im, art, self.size[1] * 0.935 - art.shape[0] + self.k * 16, a)
+        self.lay(im, art, self.size[1] * (1 - float(self.ep.option('look.caption_bottom', 6.5)) / 100) - art.shape[0] + self.k * 16, a)
 
     # ── cards ─────────────────────────────────────────────────────────────────────────
 
