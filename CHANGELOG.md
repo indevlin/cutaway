@@ -4,7 +4,7 @@ Last updated: 20261215
 
 ---
 
-## Unreleased
+## Released in 20261215
 
 ### Added: a walkthrough
 - docs/workflow.md makes a film from start to finish. Tests run its files and check every command in the documentation.
