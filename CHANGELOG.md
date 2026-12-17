@@ -16,6 +16,9 @@ Last updated: 20261216
 ### Added: resources
 - Every project has a `resources/` folder for notes and reference material. Projects made before get it with their next scene.
 
+### Fixed
+- The window froze after making a scene, and each time it got the focus, for as long as it took to read every picture again. Pictures are read once, in the background, and nothing is read again unless a file changed.
+
 ### Changed
 - A scene's `cast` entry is laid over the project's, where it used to replace it.
 

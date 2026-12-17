@@ -98,6 +98,7 @@ def test_framing_goes_in_the_scene(opened):
 
 def test_the_frame_is_where_the_camera_looks(opened):
     w, _ = opened
+    w.scene_tabs.setCurrentWidget(w.framing)
     s = w.framing.stage
     s.at, s.zoom, s.roll = [80, 30], 1.4, 12
     scale, cx, cy = s.geometry_of()
@@ -225,3 +226,51 @@ def test_the_tree_follows_the_folder(opened):
         if str(ep.path.parent / 'shots' / 'later.png') in w.tree.nodes:
             break
     assert str(ep.path.parent / 'shots' / 'later.png') in w.tree.nodes and w.framing.list.count() == 4
+
+
+def test_coming_back_to_the_window_reads_nothing_again(opened, monkeypatch):
+    w, ep = opened
+    assert threads.wait()
+    seen = []
+    monkeypatch.setattr(w, 'reread', lambda *_, **__: seen.append(1))
+    w.changed_outside()
+    assert not seen
+    ep.path.write_text(ep.path.read_text().replace('title: Test', 'title: Another'))
+    w.changed_outside()
+    assert seen
+
+
+def test_pictures_are_read_once_and_off_the_window(opened, monkeypatch):
+    import threading
+
+    from cutaway.gui import framing
+
+    w, ep = opened
+    assert threads.wait()
+    read, small = [], framing.small
+    monkeypatch.setattr(framing, 'small', lambda p, *a: read.append((p.name, threading.current_thread() is threading.main_thread())) or small(p, *a))
+    w.reread()
+    assert threads.wait() and not read
+    (ep.path.parent / 'shots' / 'later.png').write_bytes((ep.path.parent / 'shots' / 'ada_shot.png').read_bytes())
+    w.reread()
+    assert threads.wait() and read == [('later.png', False)]
+    f = w.framing
+    assert not f.list.item(0).icon().pixmap(150, 90).isNull() and f.stage.picture.isNull()
+    w.scene_tabs.setCurrentWidget(f)
+    assert not f.stage.picture.isNull()
+
+
+def test_a_scene_made_in_the_window_is_ready(opened, monkeypatch):
+    from cutaway.gui import main
+
+    def fill(_parent, _title, fields, _yes):
+        fields[1][1].setText('ep9')
+        fields[2][1].setText('Made here')
+        return True
+
+    w, ep = opened
+    monkeypatch.setattr(main, 'ask', fill)
+    w.new_scene()
+    finish(w)
+    assert threads.wait() and w.scene == ep.project_dir / 'scenes' / 'ep9'
+    assert w.title.text() == '4. Made here' and not w.preview.picture.whole.isNull() and w.isEnabled()

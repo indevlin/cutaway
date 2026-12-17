@@ -8,12 +8,14 @@ from pathlib import Path
 
 import yaml
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPixmapCache, QPolygonF, QTransform
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
 from .. import edit
 from ..camera import MOVES
 from ..model import Scene, SceneError, pictures
+from . import threads
+from .filepage import small
 from .style import ACCENT
 from .widgets import button, field, label, warn
 
@@ -127,6 +129,9 @@ class Framing(QWidget):
         self.list.setGridSize(QSize(164, 122))
         self.list.setFixedWidth(190)
         self.list.currentItemChanged.connect(lambda item, _: self.open(item))
+        self.listed: list[tuple[str, int]] = []
+        self.thumbs: dict[tuple[str, int], QIcon] = {}
+        self.staged: tuple[str, int] = ('', 0)
         self.stage = Stage()
         self.stage.changed.connect(self.changed)
         self.view = QLabel()
@@ -186,12 +191,7 @@ class Framing(QWidget):
         keep = self.views.currentData()
         self.ep = ep
         self.filling = True
-        self.list.clear()
-        for path in [p for folder in ep.shots for p in pictures(folder)]:
-            item = QListWidgetItem(self.thumb(path), path.stem)
-            item.setToolTip(path.name)
-            item.setData(Qt.UserRole, str(path))
-            self.list.addItem(item)
+        self.fill([p for folder in ep.shots for p in pictures(folder)])
         self.views.clear()
         self.views.addItem('A new one', '')
         for name in ep.views:
@@ -207,25 +207,68 @@ class Framing(QWidget):
         self.said.setText('' if self.list.count() else f'No pictures yet: put them in {ep.shots[0]}')
         self.put.setToolTip(f'Writes it under views in scene.yaml.{tall}')
 
-    @staticmethod
-    def thumb(path: Path) -> QIcon:
-        key = f'{path}:{path.stat().st_mtime}'
-        pm = QPixmap()
-        if not QPixmapCache.find(key, pm):
-            pm = QPixmap(str(path)).scaled(300, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            QPixmapCache.insert(key, pm)
-        out = QIcon(pm)
-        out.addPixmap(pm, QIcon.Selected)
-        return out
+    def fill(self, paths: list[Path]) -> None:
+        '''Lists the pictures. Small ones are read off the window's thread, and each is read once.'''
+        want = [(str(p), p.stat().st_mtime_ns) for p in paths]
+        if want == self.listed:
+            return
+        self.listed = want
+        self.list.clear()
+        blank = QPixmap(150, 84)
+        blank.fill(Qt.transparent)
+        for path, key in zip(paths, want):
+            item = QListWidgetItem(self.thumbs.get(key) or QIcon(blank), path.stem)
+            item.setToolTip(path.name)
+            item.setData(Qt.UserRole, str(path))
+            self.list.addItem(item)
+        missing = [k for k in want if k not in self.thumbs]
+        if not missing:
+            return
+        got: dict[str, QImage] = {}
+
+        def work(job) -> None:
+            for path, _ in missing:
+                if self.listed is not want:
+                    return
+                got[path] = small(Path(path), 300, 180)
+                job.line.emit(path)
+
+        def ready(path: str) -> None:
+            im = got.pop(path)
+            if im.isNull():
+                return
+            pm = QPixmap.fromImage(im)
+            icon = QIcon(pm)
+            icon.addPixmap(pm, QIcon.Selected)
+            self.thumbs[next(k for k in want if k[0] == path)] = icon
+            if self.listed is want:
+                self.list.item([k[0] for k in want].index(path)).setIcon(icon)
+
+        threads.start(self, work, on_line=ready)
 
     def open(self, item) -> None:
         if item is None:
             return
-        self.stage.picture = QPixmap(item.data(Qt.UserRole))
+        self.look()
         if not self.filling:
             self.stage.at, self.stage.zoom, self.stage.roll, self.stage.box = [50.0, 50.0], 1.0, 0.0, None
             self.changed()
         self.stage.update()
+
+    def look(self) -> None:
+        '''Puts the picture picked on the stage, once there is someone to see it.'''
+        item = self.list.currentItem()
+        if item is None or not self.isVisible():
+            return
+        path = Path(item.data(Qt.UserRole))
+        key = (str(path), path.stat().st_mtime_ns if path.is_file() else 0)
+        if key != self.staged:
+            self.staged, self.stage.picture = key, QPixmap(str(path))
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        super().showEvent(e)
+        self.look()
+        self.changed()
 
     def choose(self, path: Path) -> None:
         '''Starts a new view of this picture.'''

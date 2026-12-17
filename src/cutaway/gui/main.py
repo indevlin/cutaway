@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -473,6 +474,7 @@ class MainWindow(QMainWindow):
         self.ep: Optional[Scene] = None
         self.shown: tuple = ()
         self.help_window = None
+        self.read_as: tuple = ()  # the files as they were when last shown
         self.watcher = QFileSystemWatcher(self)
         self.settling = QTimer(self)
         self.settling.setSingleShot(True)
@@ -889,6 +891,7 @@ class MainWindow(QMainWindow):
         '''Shows the files as they are now.'''
         if self.project is None:
             return
+        self.read_as = self.stamp()
         if self.file is not None:
             if self.file.exists():
                 self.title.setText(self.file.name)
@@ -944,6 +947,20 @@ class MainWindow(QMainWindow):
         if self.scene_tabs.currentIndex() == 3:
             self.draw_board(False)
 
+    def stamp(self) -> tuple:
+        '''Changes when a file that could be shown does, or when something else is shown.'''
+        seen, voices_ = [], config.shared_voices()
+        for top in (self.project, *((voices_, voices_.parent / 'styles') if voices_ else ())):
+            for folder, _, names in os.walk(top):
+                for name in names:
+                    path = os.path.join(folder, name)
+                    try:
+                        s = os.stat(path)
+                    except OSError:  # gone since it was listed
+                        continue
+                    seen.append((path, s.st_mtime_ns, s.st_size))
+        return self.project, self.scene, self.file, tuple(sorted(seen))
+
     def changed_outside(self) -> None:
         if self.project is None:
             return
@@ -951,7 +968,7 @@ class MainWindow(QMainWindow):
         if self.project is None:
             return
         shown = self.file_page.text if self.file else self.script if self.scene else self.project_script
-        if not shown.dirty:
+        if not shown.dirty and self.stamp() != self.read_as:
             self.reread()
         self.watch()  # an editor that writes a new file in place of the old one is no longer watched
 
