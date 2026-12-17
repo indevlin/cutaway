@@ -11,7 +11,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, cardshop, checks, config, files, picker, publish, styles, targets, voices
+from . import NAME, SLUG, __version__, cardshop, characters, checks, config, files, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
@@ -158,6 +158,10 @@ moods:
 '''
 
 
+#: Folders every project has, old ones too once they have a new scene.
+STANDARD = ('characters', 'resources')
+
+
 def cmd_new(a) -> int:
     here = current()
     if a.scene.count('/') == 1 and not spelled_out(a.scene):
@@ -193,6 +197,8 @@ def cmd_new(a) -> int:
         source = cardshop.template(project, a.template or 'default')
         if not (source / 'scene.yaml').is_file() and not a.template:
             source = None
+    for part in STANDARD:
+        (project / part).mkdir(exist_ok=True)
     cardshop.start(folder, a.title, number, source, SCENE)
     ok(f'new scene {folder}' + (f' from {source.parent.name}/{source.name}' if source else '') + f'; its pictures go in {folder / "shots"}')
     return 0
@@ -294,6 +300,45 @@ def cmd_card(a) -> int:
     return 0
 
 
+def cmd_character(a) -> int:
+    project = project_folder(a.project)
+    there = getattr(a, 'from')
+    there = located(there if '/' in there or spelled_out(there) else f'{project.name}/{there}') if there else None
+    if there and there.resolve().parent.parent != project.resolve():
+        raise SceneError(f'{there.name} is not in {project.name}')
+    if a.action == 'list':
+        given = read_yaml(project / 'project.yaml').get('cast') or {}
+        found = characters.everyone(project)
+        for who in dict.fromkeys([*found, *map(str, given)]):
+            own = given.get(who) or {}
+            data = {**(found[who].data if who in found else {}), **own}
+            notes = ['not on the cast list'] if data.get('listed') is False else []
+            if who not in found:
+                notes.append('only in project.yaml')
+            print(f'{who:12} {data.get("name") or who.capitalize():24} {", ".join(notes)}'.rstrip())
+            for name, look in (found[who].looks if who in found else {}).items():
+                start = f'from scene {look["from"]}' if 'from' in look else 'when a scene asks for it'
+                print(c('2', f'{"":12} {name}: {start}'))
+            views = list(dict.fromkeys(v for look in ('', *found[who].looks) for v in characters.raw_views(found[who], look))) if who in found else []
+            if views:
+                print(c('2', f'{"":12} views: {", ".join(views)}'))
+        return 0
+    if not a.who or (a.action == 'look' and not a.look):
+        fail('character new needs WHO' if a.action == 'new' else 'character look needs WHO and a NAME for it')
+        return 2
+    name = files.good_name(a.who if a.action == 'new' else a.look, True)
+    if a.action == 'new':
+        who = characters.make(project, name, there)
+        ok(f'{who.id} is in {who.folder}' + (f', with {len(who.data.get("views") or {})} views from {there.name}' if there else ''))
+        return 0
+    found = characters.everyone(project)
+    if a.who not in found:
+        raise SceneError(f'no character called {a.who} in {project / "characters"}: {SLUG} character new {a.who}')
+    folder = characters.add_look(found[a.who], name, a.start, there)
+    ok(f'{a.who} has a look called {name}; its pictures go in {folder}')
+    return 0
+
+
 def pair(a, what: str) -> tuple[str, str]:
     if len(a.names) != 2:
         raise SceneError(f'card {a.action} takes {what}')
@@ -321,7 +366,7 @@ def cmd_plan(a) -> int:
     tl = planned(ep, a)
     print(c('1', f'{ep.number}. {ep.title}') + f'   {clock(tl.end)}, {len(tl.cuts)} cuts')
     for cut in tl.cuts:
-        what = cut.view.name if cut.part.talk else cut.part.card or cut.view.shot
+        what = cut.view.name if cut.part.talk else cut.part.card or Path(cut.view.shot).name
         move = '' if cut.view is None else cut.view.move if isinstance(cut.view.move, str) else 'path'
         print(f'{clock(cut.start)}  {cut.length:5.2f}s  {cut.part.name:14} {what:24} {move}')
         for s in tl.spoken:
@@ -661,6 +706,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--project', default='', help='a project other than the one you are in')
     p.add_argument('--shared', action='store_true', help="copy: to the root's styles/, for every project")
     p.add_argument('--no-open', action='store_true')
+    p = add('character', cmd_character, 'the people any scene of a project can use, and their looks', False)
+    p.add_argument('action', nargs='?', default='list', choices=['list', 'new', 'look'])
+    p.add_argument('who', nargs='?', help='a short name, as in a scene: nyah')
+    p.add_argument('look', nargs='?', help='look: what to call it')
+    p.add_argument('--from', default='', metavar='SCENE', help='copy the views this scene has of them, and the pictures')
+    p.add_argument('--start', type=int, metavar='N', help='look: the number of the first scene that has it')
+    p.add_argument('--project', default='', help='a project other than the one you are in')
     p = add('frame', cmd_frame, 'open a page for framing shots by eye', False)
     p.add_argument('where', help='a scene folder, or a folder of pictures')
     p.add_argument('--target', default='', metavar='NAME', help="frame for this target's shape")

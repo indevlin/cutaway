@@ -14,6 +14,7 @@ a full-screen terminal interface, or as commands.
 ## Making films
 
 - [Project and scene files](scenes.md): everything that can go in them
+- [Characters](characters.md): people any scene can use, and their looks
 - [Targets](targets.md): YouTube, Shorts, Reels, TikTok and shapes of your own
 - [Title cards](cards.md): styles, thumbnails, and making your own
 - [Voices](voices.md): setting up and using character voices

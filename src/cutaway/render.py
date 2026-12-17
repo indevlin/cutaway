@@ -67,7 +67,7 @@ def sources(ep: Scene, cut: Cut) -> list[str]:
     if cut.view:
         files.append(ep.picture(cut.view.shot))
         if cut.view.cutout and cut.view.cutout.mask:
-            files.append(ep.path.parent / cut.view.cutout.mask)
+            files.append(ep.mask(cut.view.cutout.mask))
     if cut.part.card and cut.part.card != 'black':
         clip = ep.frozen(cut.part.card)
         files += [clip] if clip else cards.files(ep, cut.part.card)
@@ -109,7 +109,7 @@ def cut_out(ep: Scene, views: list) -> None:
     for v in views:
         path = ep.picture(v.shot)
         if v.cutout:
-            mask = ep.path.parent / v.cutout.mask if v.cutout.mask else None
+            mask = ep.mask(v.cutout.mask) if v.cutout.mask else None
             if mask and not mask.is_file():
                 raise SceneError(f'view {v.name!r}: {mask} not found')
             cutout.layers(path, v.cutout, mask, ep.cutouts)

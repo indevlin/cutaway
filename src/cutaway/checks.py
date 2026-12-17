@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import cv2
+
 from . import SLUG, cardshop, voices
 from .director import Timeline, clock
-from .model import Scene, SceneError, read_yaml
+from .model import Scene, SceneError
 from .render import prepare, still
 from .sound import SOUNDS, find
 
@@ -21,13 +23,16 @@ def problems(ep: Scene, tl: Timeline, name: str = '') -> list[str]:
             still(ep, tl, at, scale=0.125)
         except SceneError as exc:
             found.append(str(exc))
+    for path in dict.fromkeys(ep.picture(c.view.shot) for c in (tl.cuts if not found else []) if c.view):
+        im = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+        if im is not None and im.ndim == 3 and im.shape[2] == 4 and not im[..., 3].all():
+            found.append(f'{path.name} is see-through in places, and those are black in the film')
     t = ep.target
     if t and t.longest and tl.end > t.longest:
         found.append(f'it is {clock(tl.end)}; past {clock(t.longest)}, {t.why}')
     if t and ep.shape == 'tall':
-        raw = {**(read_yaml(ep.project_path).get('views') or {}), **(read_yaml(ep.path).get('views') or {})}
         for view in sorted({c.view.name for c in tl.cuts if c.view and len(c.view.who) > 1}):
-            if 'tall' not in (raw.get(view) or {}) and view not in t.views:
+            if 'tall' not in (ep.written.get(view) or {}) and view not in t.views:
                 found.append(f'view {view} has {len(ep.views[view].who) if view in ep.views else 2} people and no framing for an upright film: give it tall: {{focus: [x, y], zoom: n}}')
     for card in cardshop.stale(ep.project_dir):
         found.append(f'the {card} card has changed since it was frozen: {SLUG} card freeze {card}, or {SLUG} card thaw {card}')

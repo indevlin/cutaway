@@ -13,6 +13,8 @@ folder.
 | `template save SCENE [NAME]` | makes a scene the template, or one called NAME |
 | `template list` | the project's templates |
 | `card [list\|styles\|sheet\|show\|play\|add\|copy\|freeze\|thaw]` | title cards and thumbnails: [cards.md](cards.md) |
+| `character [list]`, `character new WHO [--from SCENE]` | the people any scene can use: [characters.md](characters.md) |
+| `character look WHO NAME [--start N] [--from SCENE]` | another outfit, from scene N onwards |
 | `rename SCENE\|PATH NAME` | renames a scene with its films, or a picture, folder or project, and changes the files that name it |
 | `projects` | the projects there are, and their scenes |
 | `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
@@ -37,7 +39,7 @@ folder.
 | `list` | the moves, effects, rooms and sounds there are |
 | `doctor` | checks the config, ffmpeg, the GPU and the voice environment |
 
-`voice`, `card` and `template` commands use the project you're in, or
+`voice`, `card`, `character` and `template` commands use the project you're in, or
 `--project NAME`. `--shared` is for voices, and copies of styles, that every
 project can use. `card show` and `card play` take `--scene SCENE` for that
 scene's title, number and cards.
@@ -68,6 +70,8 @@ ROOT/
   projects/PROJECT/
     cutaway.json           what other programs read about it
     project.yaml           cast, fonts, cards, opening and closing
+    characters/NAME/       character.yaml, shots/, looks/
+    resources/             notes and reference material; nothing in it is used
     voices/NAME/           this project's voices; they come before shared ones
     shots/  art/  fonts/   what its scenes share
     styles/                card styles of its own

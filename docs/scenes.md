@@ -53,6 +53,9 @@ opening: [series, scene]         # cards, or any parts, that go before every sce
 closing: [credit]                # and after
 ```
 
+Someone with pictures of their own, or another outfit later on, is better kept as a
+[character](characters.md) than in `cast`.
+
 `pace` also takes `lead`, `tail` (before a part's first line and after its
 last), `reading` (characters a second for lines with no voice), `hold_hidden`,
 `shortest` (cut) and `early` (how far a cut leads the speaker).
@@ -77,11 +80,12 @@ parts:
 
 A scene can have its own `cards`, `palette`, `look`, `pace`, `sound`, `fonts` and
 `pronounce`. They're laid over the project's, so only what differs is written.
+Its `cast` is laid over the project's the same way.
 Its own `opening`, `closing` or `targets` replaces the project's; `false` leaves it out.
 
 ## Files
 
-Pictures are found in the scene's `shots/`, then the project's. Fonts, art and
+Pictures are found in the scene's `shots/`, then the project's, then its characters'. Fonts, art and
 sound files are looked for beside scene.yaml, then beside project.yaml.
 
 ## Views

@@ -110,7 +110,7 @@ class Painter:
         if not v.cutout:
             return look(im, m, self.size)
         c = v.cutout
-        mask = self.ep.path.parent / c.mask if c.mask else None
+        mask = self.ep.mask(c.mask) if c.mask else None
         front, back = cutout.layers(path, c, mask, self.ep.cutouts)
         plate = look(opaque(str(back)), m, self.size)
         if c.bokeh:

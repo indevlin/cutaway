@@ -9,7 +9,7 @@ from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import QListView, QListWidget, QListWidgetItem, QStackedWidget, QVBoxLayout, QWidget
 
-from .. import files
+from .. import characters, files
 from ..director import clock
 from ..model import IMAGES, read_yaml
 from . import threads
@@ -90,14 +90,16 @@ class FilePage(QWidget):
 
     @staticmethod
     def read(path: Path) -> None:
-        if path.suffix in ('.yaml', '.yml'):
+        if path.name == characters.FILE and path.parent.parent.name == 'characters':
+            characters.read(path.parent)
+        elif path.suffix in ('.yaml', '.yml'):
             read_yaml(path)
 
     def show_file(self, path: Path) -> str:
         '''Shows it, and returns what is said about it under its name.'''
         fresh, self.path = path != self.path, path
         what, stuck = kind(path), files.fixed(path)
-        for b, on in ((self.frame_btn, what == 'picture' and self.window_.scene is not None and path.parent.name == 'shots'), (self.add_btn, what == 'folder'), (self.play_btn, what in ('film', 'sound')), (self.open_btn, what not in ('film', 'sound', 'text')), (self.copy_btn, what != 'folder')):
+        for b, on in ((self.frame_btn, what == 'picture' and self.window_.scene is not None and (path.parent.name == 'shots' or path.parent.parent.name == 'looks')), (self.add_btn, what == 'folder'), (self.play_btn, what in ('film', 'sound')), (self.open_btn, what not in ('film', 'sound', 'text')), (self.copy_btn, what != 'folder')):
             b.setVisible(on)
         self.rename_btn.setEnabled(not stuck)
         self.rename_btn.setToolTip(stuck)

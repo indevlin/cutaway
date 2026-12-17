@@ -72,41 +72,50 @@ class Mention:
     stop: int
     value: str
     shot: bool  # a picture by part of its name, else a path
+    trail: tuple[str, ...] = ()  # the keys it is under
 
 
 def mentions(text: str) -> Iterator[Mention]:
     '''Every plain value that may name a file.'''
 
-    def walk(node, key: str):
+    def walk(node, trail: tuple[str, ...]):
+        key = trail[-1] if trail else ''
         if isinstance(node, yaml.MappingNode):
             for k, v in node.value:
                 name = k.value if isinstance(k, yaml.ScalarNode) else ''
                 if key == 'images' and name:
-                    yield Mention(k.start_mark.index, k.end_mark.index, name, False)
-                yield from walk(v, name)
+                    yield Mention(k.start_mark.index, k.end_mark.index, name, False, trail)
+                yield from walk(v, (*trail, name))
         elif isinstance(node, yaml.SequenceNode):
             for v in node.value:
-                yield from walk(v, key)
+                yield from walk(v, trail)
         elif isinstance(node, yaml.ScalarNode) and node.style not in ('|', '>') and '\n' not in node.value:
-            yield Mention(node.start_mark.index, node.end_mark.index, node.value, key == 'shot')
+            yield Mention(node.start_mark.index, node.end_mark.index, node.value, key == 'shot', trail)
 
     try:
         root = yaml.compose(text)
     except yaml.YAMLError as exc:
         raise SceneError(f'a file there cannot be read: {exc}') from exc
-    yield from walk(root, '') if root else ()
+    yield from walk(root, ()) if root else ()
 
 
 def documents(project: Path) -> list[Path]:
-    return [p for p in (project / 'project.yaml', *sorted(project.glob('scenes/*/scene.yaml')), *sorted(project.glob('templates/*/scene.yaml'))) if p.is_file()]
+    return [p for p in (project / 'project.yaml', *sorted(project.glob('scenes/*/scene.yaml')), *sorted(project.glob('templates/*/scene.yaml')), *sorted(project.glob('characters/*/character.yaml'))) if p.is_file()]
 
 
-def _places(doc: Path, project: Path) -> list[Path]:
-    return [project / 'shots'] if doc.name == 'project.yaml' else [doc.parent / 'shots', project / 'shots']
+def _places(doc: Path, project: Path, trail: tuple[str, ...] = ()) -> list[Path]:
+    if doc.name == 'character.yaml':
+        look = [doc.parent / 'looks' / trail[1]] if len(trail) > 1 and trail[0] == 'looks' else []
+        return [*look, doc.parent / 'shots']
+    theirs = [p for p in sorted(project.glob('characters/*/shots')) + sorted(project.glob('characters/*/looks/*')) if p.is_dir()]
+    return [project / 'shots', *theirs] if doc.name == 'project.yaml' else [doc.parent / 'shots', project / 'shots', *theirs]
 
 
-def _means(doc: Path, project: Path, m: Mention, under: list[Path]) -> Optional[Path]:
+def _means(doc: Path, project: Path, m: Mention) -> Optional[Path]:
     '''The file a value names, if it is one.'''
+    under = _places(doc, project, m.trail)
+    if m.shot and '/' in m.value:
+        return project / m.value if (project / m.value).is_file() else None
     if m.shot:
         try:
             return find_shot(under, m.value)
@@ -123,14 +132,18 @@ def _means(doc: Path, project: Path, m: Mention, under: list[Path]) -> Optional[
 
 def uses(path: Path) -> list[str]:
     '''Which files name this one, as 'ds0001' or 'project.yaml'.'''
-    project = project_of(path)
-    out = []
+    project, scene = project_of(path), scene_of(path)
+    out = [scene.name] if scene and path.parent == scene / 'shots' and _stands_in(path, project) else []
     for doc in documents(project) if project else []:
-        under = _places(doc, project)
-        seen = [_means(doc, project, m, under) for m in mentions(doc.read_text(encoding='utf-8'))]
+        seen = [_means(doc, project, m) for m in mentions(doc.read_text(encoding='utf-8'))]
         if any(p and (p == path or path in p.parents) for p in seen):
             out.append('project.yaml' if doc.name == 'project.yaml' else doc.parent.name)
-    return out
+    return list(dict.fromkeys(out))
+
+
+def _stands_in(path: Path, project: Path) -> bool:
+    '''Whether a scene's picture has the name of a character's, which it is used instead of.'''
+    return any(p.stem == path.stem for d in (*project.glob('characters/*/shots'), *project.glob('characters/*/looks/*')) if d.is_dir() for p in d.iterdir())
 
 
 # ── renaming and moving ──────────────────────────────────────────────────────────────
@@ -152,39 +165,41 @@ def relocate(old: Path, new: Path) -> list[Path]:
         if old in doc.parents:
             continue
         text = doc.read_text(encoding='utf-8')
-        under = _places(doc, project)
-        before.append((doc, text, under, [(m, p) for m in mentions(text) if (p := _means(doc, project, m, under))]))
+        before.append((doc, text, [(m, p) for m in mentions(text) if (p := _means(doc, project, m))]))
     new.parent.mkdir(parents=True, exist_ok=True)
     old.rename(new)
     try:
-        changes = [(doc, _pointed(doc, project, text, under, found, old, new)) for doc, text, under, found in before]
+        changes = [(doc, _pointed(doc, project, text, found, old, new)) for doc, text, found in before]
     except SceneError:
         new.rename(old)
         raise
     changed = []
-    for (doc, text), (_, was, _, _) in zip(changes, before):
+    for (doc, text), (_, was, _) in zip(changes, before):
         if text != was:
             doc.write_text(text, encoding='utf-8')
             changed.append(doc)
     return changed
 
 
-def _pointed(doc: Path, project: Path, text: str, under: list[Path], found: list, old: Path, new: Path) -> str:
+def _pointed(doc: Path, project: Path, text: str, found: list, old: Path, new: Path) -> str:
     '''The document with each value naming what it named before the move.'''
     for m, was in reversed(found):
         now = new if was == old else new / was.relative_to(old) if old in was.parents else was
-        if _means(doc, project, m, under) == now:
+        if _means(doc, project, m) == now:
             continue
-        if m.shot:
+        if m.shot and '/' in m.value:
+            value = now.relative_to(project).as_posix()
+            check = Mention(0, 0, value, True, m.trail)
+        elif m.shot:
             value = now.name if Path(m.value).suffix.lower() in IMAGES else now.stem
-            check = Mention(0, 0, value, True)
-            if _means(doc, project, check, under) != now:
-                value, check = now.name, Mention(0, 0, now.name, True)
+            check = Mention(0, 0, value, True, m.trail)
+            if _means(doc, project, check) != now:
+                value, check = now.name, Mention(0, 0, now.name, True, m.trail)
         else:
             base = next((b for b in (doc.parent, project) if b in now.parents), project)
             value = now.relative_to(base).as_posix() if '/' in m.value or was.parent in (doc.parent, project) else now.name
-            check = Mention(0, 0, value, False)
-        if _means(doc, project, check, under) != now:
+            check = Mention(0, 0, value, False, m.trail)
+        if _means(doc, project, check) != now:
             where = 'project.yaml' if doc.name == 'project.yaml' else doc.parent.name
             raise SceneError(f'{where} uses {old.name} and could not find it there')
         text = text[: m.start] + flow(value) + text[m.stop :]
@@ -278,7 +293,7 @@ def _move_cache(old: Path, new: Path) -> None:
 
 def home_for(file: Path, folder: Path) -> Path:
     '''Where a file let go on a folder belongs: a scene's or a project's pictures go in its shots.'''
-    top = folder == project_of(folder) or folder == scene_of(folder)
+    top = folder in (project_of(folder), scene_of(folder)) or (folder / 'character.yaml').is_file()
     return folder / 'shots' if top and file.suffix.lower() in IMAGES else folder
 
 
@@ -318,8 +333,16 @@ def fixed(path: Path) -> str:
         return 'It is not in a project.'
     if path == project or path == scene:
         return ''
-    if path.parent == project and path.name in ('scenes', 'shots', 'voices', 'art', 'fonts', 'styles', 'cards', 'templates'):
+    if path.parent == project and path.name in ('scenes', 'shots', 'characters', 'voices', 'art', 'fonts', 'styles', 'cards', 'templates'):
         return f'Cutaway looks for a project\'s {path.name} there.'
+    if path.parent == project and path.name == 'resources':
+        return 'Every project has its resources there.'
+    if path.parent == project / 'characters' and (path / 'character.yaml').is_file():
+        return 'Scenes know a character by its folder\'s name.'
+    if path.parent.parent == project / 'characters' and path.name in ('character.yaml', 'shots', 'looks'):
+        return f'Cutaway looks for a character\'s {path.name} there.'
+    if path.parent.name == 'looks' and path.parent.parent.parent == project / 'characters':
+        return 'A look\'s pictures are found by its name in character.yaml.'
     if scene and path.parent == scene and path.name in ('shots', 'lines', 'masks', 'render', 'links.yaml'):
         return f'Cutaway looks for a scene\'s {path.name} there.'
     if scene and (scene / 'lines' in path.parents):

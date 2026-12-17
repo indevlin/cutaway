@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any, Optional
@@ -16,7 +15,7 @@ from urllib.parse import urlsplit
 import cv2
 import yaml
 
-from . import __version__, cardshop, targets
+from . import __version__, cardshop, characters, targets
 from .director import Timeline, timeline
 from .model import Scene, SceneError, load, read_yaml
 from .voices import all_lines
@@ -190,21 +189,11 @@ def channels(project: dict) -> list[dict]:
 
 def index(project: Path) -> Path:
     data = read_yaml(project / 'project.yaml')
-    people = []
-    for who, p in (data.get('cast') or {}).items():
-        p = p or {}
-        person = {'id': str(who), 'name': str(p.get('name') or str(who).capitalize())}
-        person.update({k: str(p[k]) for k in ('role', 'about') if p.get(k)})
-        picture = project / str(p.get('portrait') or '')
-        if p.get('portrait'):
-            if not picture.is_file():
-                raise SceneError(f'{project / "project.yaml"}: the portrait of {who}, {picture}, is not there')
-            person['portrait'] = Path(os.path.relpath(picture, project)).as_posix()
-        people.append(person)
+    number = max((int(read_yaml(p).get('number', 0)) for p in project.glob('scenes/*/scene.yaml')), default=0)
     return write_json(project / 'cutaway.json', {
         'format': PROJECT, 'version': VERSION, 'made_by': f'cutaway {__version__}',
         'project': {'id': project.name, 'name': str(data.get('name') or project.name), 'subtitle': str(data.get('subtitle') or '')},
-        'channels': channels(data), 'cast': people,
+        'channels': channels(data), 'cast': characters.cast(project, data, number),
         'scenes': [p.relative_to(project).as_posix() for p in sorted(project.glob('scenes/*/render/*.cutaway.json'))],
     })
 

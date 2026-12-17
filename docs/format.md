@@ -63,6 +63,7 @@ should refuse a version newer than it knows.
 }
 ```
 
-`role`, `about` and `portrait` are there when the project gives them. `scenes` has the
+`role`, `about` and `portrait` are there when the project gives them. A scene's `cast` can have
+someone who isn't in the project's: a character with `listed: false`. `scenes` has the
 scenes that have been exported. A channel's `service` is the name it has in
 `project.yaml`; its address may be a channel or a playlist.

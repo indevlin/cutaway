@@ -22,7 +22,8 @@ Renaming a scene renames its films, poster and transcript too. A website that ha
 taken it in knows it by its old name.
 
 Some files keep their names because Cutaway finds them by them: `shots`, speech in `lines/`,
-films, and voices. A folder shows its pictures side by side, and text can be edited in place.
+films, and voices. `resources` is for notes and reference material, and `characters` for [the people scenes share](characters.md).
+A folder shows its pictures side by side, and text can be edited in place.
 
 ## A scene
 

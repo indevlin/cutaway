@@ -354,9 +354,9 @@ class Voices(QWidget):
         at = self.picked_now()
         self.tree.blockSignals(True)
         self.tree.clear()
-        cast = read_yaml(project / 'project.yaml').get('cast') or {}
+        cast = [*map(str, read_yaml(project / 'project.yaml').get('cast') or {}), *(p.parent.name for p in sorted(project.glob('characters/*/character.yaml')))]
         folders = {p.parent.name: p.parent for root in (config.shared_voices(), project / 'voices') for p in root.glob('*/voice.yaml')}
-        for who in dict.fromkeys([*map(str, cast), *folders]):
+        for who in dict.fromkeys([*cast, *folders]):
             v = voices.Voice(folders.get(who, project / 'voices' / who))
             shared = v.folder.parent != project / 'voices' and v.path.is_file()
             top = QTreeWidgetItem([who, 'shared' if shared else '' if v.path.is_file() else 'no voice'])
@@ -741,7 +741,7 @@ class MainWindow(QMainWindow):
         if was:
             self.watcher.removePaths(was)
         there = [self.project.parent, self.project, self.project / 'project.yaml', self.project / 'scenes']
-        there += [p for p in (self.project / 'shots', self.project / 'art') if p.is_dir()]
+        there += [p for p in (self.project / 'shots', self.project / 'art', self.project / 'characters', self.project / 'resources') if p.is_dir()]
         if self.scene:
             there += [self.scene, self.scene / 'scene.yaml', *(p for p in self.scene.iterdir() if p.is_dir())] if self.scene.is_dir() else []
         if self.file:

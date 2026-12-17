@@ -4,6 +4,21 @@ Last updated: 20261216
 
 ---
 
+## Unreleased
+
+### Added: characters
+- A character any scene can use has a folder in the project's `characters/`, with its pictures, masks and views. `character new WHO --from SCENE` makes one from a scene, and leaves the scene as it was.
+- A look is a character in another outfit, from the scene numbered in its `from`, or where a scene asks for it.
+- A picture in a scene's `shots/` with the same name as a character's is used instead, in that scene.
+- `listed: false` keeps someone off the project's cast list. Scenes still credit them.
+- `check` says when a picture is see-through in places, which are black in a film.
+
+### Added: resources
+- Every project has a `resources/` folder for notes and reference material. Projects made before get it with their next scene.
+
+### Changed
+- A scene's `cast` entry is laid over the project's, where it used to replace it.
+
 ## Released in 20261216
 
 ### Added: every file in the window

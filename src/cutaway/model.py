@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Optional
 
@@ -18,6 +18,8 @@ from . import config, targets
 from .identity import SLUG
 from .styles import TIMING
 
+#: A look that is none: the character as it is.
+PLAIN = 'plain'
 IMAGES = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
 
 
@@ -136,6 +138,10 @@ class Scene:
     targets: dict[str, targets.Target] = field(default_factory=dict)
     description: str = ''
     tags: list[str] = field(default_factory=list)
+    #: which look each of the project's characters has here; '' for none
+    looks: dict[str, str] = field(default_factory=dict)
+    #: views as they are written, by name
+    written: dict[str, Any] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -178,8 +184,10 @@ class Scene:
 
     @property
     def shots(self) -> list[Path]:
-        '''Where pictures are: the scene's own, then the project's.'''
-        return [self.path.parent / 'shots', self.project_dir / 'shots']
+        '''Where pictures are: the scene's own, the project's, then its characters'.'''
+        own = [self.project_dir / 'characters' / who for who in self.looks]
+        theirs = [p for d in own for p in ([d / 'looks' / self.looks[d.name]] if self.looks[d.name] else []) + [d / 'shots']]
+        return [self.path.parent / 'shots', self.project_dir / 'shots', *theirs]
 
     def frozen(self, card: str) -> Optional[Path]:
         '''The finished clip of a card that has been frozen.'''
@@ -202,7 +210,14 @@ class Scene:
         return self.cast[who]
 
     def picture(self, tag: str) -> Path:
+        '''A view's shot: part of a name, or a path in the project.'''
+        if '/' in tag and (self.project_dir / tag).is_file():
+            return self.project_dir / tag
         return find_shot(self.shots, tag)
+
+    def mask(self, name: str) -> Path:
+        own = self.path.parent / name
+        return own if own.is_file() or not (self.project_dir / name).is_file() else self.project_dir / name
 
     def file(self, name: Any) -> Path:
         '''A file named in either yaml: beside the scene, else in the project.'''
@@ -452,20 +467,64 @@ def pick(project: dict, data: dict, name: str) -> tuple[Optional[targets.Target]
     return found.get(name) or next(iter(found.values()), None), found
 
 
+def settled(view: View, scene: Path, project: Path, people: list, looks: dict[str, str], own: bool) -> View:
+    '''A view with its picture found among its characters' own. One of the same name in the scene's shots is used instead.'''
+    if '/' in view.shot or Path(view.shot).is_absolute() or not people:
+        return view
+    if not own:
+        for folder in (scene / 'shots', project / 'shots'):
+            if any(view.shot in p.name for p in pictures(folder)):
+                return view
+    for c in people:
+        try:
+            found = find_shot(c.folders(looks[c.id]), view.shot)
+        except SceneError:
+            continue
+        instead = next((p for p in pictures(scene / 'shots') if p.stem == found.stem), None)
+        shot = instead.name if instead and own else found.relative_to(project).as_posix()
+        cut = view.cutout
+        if own and cut:
+            look = looks[c.id]
+            said = (c.looks.get(look, {}).get('views') or {}).get(view.name.removeprefix(f'{c.id}-')) or {}
+            # a cut-out fits one picture, so another outfit's needs its own
+            if look and found.parent == c.folder / 'looks' / look and 'cutout' not in said:
+                cut = None
+            elif cut.mask and (c.folder / cut.mask).is_file():
+                cut = replace(cut, mask=(c.folder / cut.mask).relative_to(project).as_posix())
+        return replace(view, shot=shot, cutout=cut)
+    return view
+
+
 def assemble(path: Path, project_path: Path, project: dict, data: dict, target: str = '') -> Scene:
     '''A scene from what its files say. path need not exist.'''
     made_for, known = pick(project, data, target)
-    cast = {}
-    for key, value in {**(project.get('cast') or {}), **(data.get('cast') or {})}.items():
-        value = {k: v for k, v in (value or {}).items() if k in Person.__dataclass_fields__}
+    from . import characters
+
+    folder, number, cast, looks = project_path.parent, int(data.get('number', 0)), {}, {}
+    known_here, entries = characters.everyone(folder), {}
+    for source in (project.get('cast') or {}, data.get('cast') or {}):
+        for key, value in source.items():
+            entries[str(key)] = {**entries.get(str(key), {}), **(value or {})}
+    for who, c in known_here.items():
+        looks[who] = c.look_at(number, entries.get(who, {}).get('look'))
+        entries[who] = {**c.dressed(looks[who]), **entries.get(who, {})}
+    for key, value in entries.items():
+        if value.get('look') and key not in known_here:
+            raise SceneError(f'{key} has no looks: that takes characters/{key}/character.yaml')
+        value = {k: v for k, v in value.items() if k in Person.__dataclass_fields__}
         cast[str(key)] = Person(**{'id': str(key), 'name': str(key).capitalize(), **value})
     cast.setdefault('*', Person(id='*', name='', color='#c9d3d1', filter='tannoy'))
     views: dict[str, View] = {}
-    for source, origin in ((project.get('views'), project_path.name), (data.get('views'), path.name)):
+    written: dict[str, Any] = {}
+    theirs = [(characters.raw_views(c, looks[who]), f'{who} {characters.FILE}') for who, c in known_here.items()]
+    for source, origin in (*theirs, (project.get('views'), project_path.name), (data.get('views'), path.name)):
         for key, value in (source or {}).items():
+            written[str(key)] = value
             if made_for and isinstance(value, dict):
                 value = {**value, **(made_for.views.get(key) or {})}
-            views[str(key)] = make_view(value, views, f'{origin} view {key!r}', str(key), made_for.shape if made_for else 'wide')
+            view = make_view(value, views, f'{origin} view {key!r}', str(key), made_for.shape if made_for else 'wide')
+            mine = next((c for who, c in known_here.items() if origin == f'{who} {characters.FILE}'), None)
+            views[str(key)] = settled(view, path.parent, folder, [mine] if mine else [known_here[w] for w in view.who if w in known_here], looks, bool(mine))
     for v in views.values():
         for who in v.who:
             if who not in cast:
@@ -487,7 +546,7 @@ def assemble(path: Path, project_path: Path, project: dict, data: dict, target: 
     if captions not in ('burn', 'file', 'none'):
         raise SceneError('captions is burn, file or none')
     return Scene(
-        path=path, project_path=project_path, title=str(data.get('title', path.parent.name)), number=int(data.get('number', 0)),
+        path=path, project_path=project_path, title=str(data.get('title', path.parent.name)), number=number, looks=looks, written=written,
         settings=settings, cast=cast, views=views, parts=parts,
         size=made_for.size if made_for else tuple(data.get('size', project.get('size', (1920, 1080)))),
         fps=int((made_for.fps if made_for else 0) or data.get('fps', project.get('fps', 30))), captions=captions,
