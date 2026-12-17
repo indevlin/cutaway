@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import config
+from .layout import place
 
 BUILT_IN = Path(__file__).resolve().parent / 'styles'
 #: Card settings that belong to the part it makes, not to the style.
@@ -29,7 +30,7 @@ class StyleError(ValueError):
 
 def folders(project: Optional[Path]) -> list[Path]:
     shared = config.get('root')
-    return [BUILT_IN, *([shared / 'styles'] if shared else []), *([project / 'styles'] if project else [])]
+    return [BUILT_IN, *([shared / 'styles'] if shared else []), *([place(project, 'styles')] if project else [])]
 
 
 def available(project: Optional[Path]) -> dict[str, Path]:

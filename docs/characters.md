@@ -4,7 +4,7 @@ A character that more than one scene uses has a folder in the project. Its name,
 pictures and framings are in there, and any scene can use them without copying anything.
 
 ```
-PROJECT/characters/nyah/
+PROJECT/global/characters/nyah/
   character.yaml
   shots/                 her pictures
   looks/NAME/            pictures of her in another outfit
@@ -108,9 +108,3 @@ listed: false
 
 The character is left out of the project's cast in `cutaway.json`, and still credited in
 each scene they're in. It works in project.yaml's `cast` too.
-
-## Resources
-
-Every project has a `resources/` folder for whatever goes with it: reference pictures, plot
-notes, blanks. Cutaway never uses anything in it, and the window shows and edits it like
-any other folder.

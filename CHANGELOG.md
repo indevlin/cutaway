@@ -13,8 +13,10 @@ Last updated: 20261216
 - `listed: false` keeps someone off the project's cast list. Scenes still credit them.
 - `check` says when a picture is see-through in places, which are black in a film.
 
-### Added: resources
-- Every project has a `resources/` folder for notes and reference material. Projects made before get it with their next scene.
+### Added: global and resources
+- A project is sorted into `scenes/`, `global/` for what any scene can use, and `resources/` for fonts, art, notes and reference material.
+- `cutaway sort PROJECT --go`, or a right-click on the project, moves an older project's folders. None of its files change, and it works the same unsorted.
+- The window lists files under those three headings, and says what each folder is for.
 
 ### Fixed
 - The window hung for good on a scene with speech when Cutaway was started in the background of a terminal. ffmpeg asked that terminal for its keyboard and was stopped.

@@ -158,7 +158,7 @@ def test_the_tree_has_every_file(opened):
     (ep.project_dir / 'art' / 'hull.svg').write_text('x')
     (ep.path.parent / 'notes.md').write_text('Some notes')
     w.refill()
-    assert shown(w.tree) == [('show', [('ep1', [('shots', ['ada_shot.png', 'bob_shot.png', 'wide_shot.png']), 'notes.md']), ('art', ['hull.svg'])])]
+    assert shown(w.tree) == [('show', [('Scenes', [('ep1', [('shots', ['ada_shot.png', 'bob_shot.png', 'wide_shot.png']), 'notes.md'])]), ('Resources', [('art', ['hull.svg'])])])]
     assert w.tree.row().key == str(ep.path.parent) and w.tree.row().note == 'Test'
     w.tree.select(str(ep.path.parent / 'shots' / 'ada_shot.png'))
     page = w.file_page
@@ -182,9 +182,9 @@ def test_files_are_moved_renamed_added_and_deleted(opened, answers, tmp_path, mo
     assert w.file == shots / 'ada close.png' and 'shot: ada close' in ep.path.read_text()
     assert w.can_drop(str(w.file), str(ep.project_dir)) and not w.can_drop(str(w.file), str(ep.path.parent)) and not w.can_drop(str(shots), str(ep.project_dir))
     w.drop(str(w.file), str(ep.project_dir))
-    assert w.file == ep.project_dir / 'shots' / 'ada close.png' and w.scene is None
+    assert w.file == ep.project_dir / 'global' / 'shots' / 'ada close.png' and w.scene is None
     w.go_to(ep.path.parent)
-    assert w.ep is not None and w.ep.picture('ada close') == ep.project_dir / 'shots' / 'ada close.png'
+    assert w.ep is not None and w.ep.picture('ada close') == ep.project_dir / 'global' / 'shots' / 'ada close.png'
     (tmp_path / 'new.png').write_bytes((shots / 'bob_shot.png').read_bytes())
     w.bring([tmp_path / 'new.png'], ep.path.parent)
     assert w.file == shots / 'new.png'

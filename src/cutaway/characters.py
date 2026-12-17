@@ -1,8 +1,8 @@
 '''Characters that belong to a project, for any of its scenes. docs/characters.md describes them.
 
-    PROJECT/characters/nyah/character.yaml    who she is, and views of her
-    PROJECT/characters/nyah/shots/            her pictures
-    PROJECT/characters/nyah/looks/NAME/       pictures of her in another outfit
+    PROJECT/global/characters/nyah/character.yaml    who she is, and views of her
+    PROJECT/global/characters/nyah/shots/            her pictures
+    PROJECT/global/characters/nyah/looks/NAME/       pictures of her in another outfit
 
 A character's view called close is nyah-close in a scene. A look is laid over the character from
 the scene numbered in its from, or in a scene whose cast asks for it.
@@ -18,6 +18,7 @@ from typing import Any, Optional
 import yaml
 
 from .edit import block, flow
+from .layout import named, place
 from .model import PLAIN, SceneError, find_shot, overlay, read_yaml
 
 FILE = 'character.yaml'
@@ -81,7 +82,7 @@ def read(folder: Path) -> Character:
 
 
 def everyone(project: Path) -> dict[str, Character]:
-    return {p.parent.name: read(p.parent) for p in sorted((project / 'characters').glob(f'*/{FILE}'))}
+    return {p.parent.name: read(p.parent) for p in sorted(place(project, 'characters').glob(f'*/{FILE}'))}
 
 
 def raw_views(who: Character, look: str) -> dict[str, dict]:
@@ -104,20 +105,20 @@ def cast(project: Path, settings: dict, number: int) -> list[dict]:
     out = []
     for who in dict.fromkeys([*found, *map(str, given)]):
         own = given.get(who) or {}
-        p = own
-        places = [project]
+        p, beside = own, None
         if who in found:
             c = found[who]
             p = {**c.dressed(c.look_at(number, own.get('look'))), **own}
-            places = [c.folder, project]
+            beside = c.folder
         if p.get('listed') is False:
             continue
         person = {'id': who, 'name': str(p.get('name') or who.capitalize())}
         person.update({k: str(p[k]) for k in ('role', 'about') if p.get(k)})
         if p.get('portrait'):
-            picture = next((d / str(p['portrait']) for d in places if (d / str(p['portrait'])).is_file()), None)
+            portrait = str(p['portrait'])
+            picture = beside / portrait if beside and (beside / portrait).is_file() else named(project, portrait)
             if picture is None:
-                raise SceneError(f'the portrait of {who}, {places[0] / str(p["portrait"])}, is not there')
+                raise SceneError(f'the portrait of {who}, {portrait}, is not there')
             person['portrait'] = picture.resolve().relative_to(project.resolve()).as_posix() if project.resolve() in picture.resolve().parents else str(picture)
         out.append(person)
     return out
@@ -158,7 +159,7 @@ def gather(scene: Path, who: str) -> tuple[dict, dict[str, Path], dict[str, Path
         seen = spec.pop('who', None)
         if seen not in (who, [who]):
             continue
-        picture = find_shot([scene / 'shots', project / 'shots'], str(spec.get('shot')))
+        picture = find_shot([scene / 'shots', place(project, 'shots')], str(spec.get('shot')))
         shots[picture.name] = picture
         spec['shot'] = picture.stem
         cut = spec.get('cutout')
@@ -196,7 +197,7 @@ def without(text: str, who: str) -> str:
 
 def make(project: Path, who: str, scene: Optional[Path] = None) -> Character:
     '''A character from its entry in project.yaml, if it has one, and a scene's views of it. The scene is left as it is.'''
-    folder, settings = project / 'characters' / who, project / 'project.yaml'
+    folder, settings = place(project, 'characters') / who, project / 'project.yaml'
     if (folder / FILE).exists():
         raise SceneError(f'{who} is already in {folder}')
     text = settings.read_text(encoding='utf-8')

@@ -90,7 +90,7 @@ def test_added_files_are_never_written_over(scene, tmp_path):
 
 def test_what_the_program_looks_for_stays(scene):
     ep, project = scene.path.parent, scene.project_dir
-    for p in (project / 'shots', ep / 'shots', ep / 'lines' / 'x.wav', ep / 'render' / 'ep1.mp4', project / 'voices' / 'ada', project / 'voices' / 'ada' / 'calm.wav', project / 'cards' / 'title.mp4'):
+    for p in (project / 'global' / 'shots', project / 'global', ep / 'shots', ep / 'lines' / 'x.wav', ep / 'render' / 'ep1.mp4', project / 'global' / 'voices' / 'ada', project / 'global' / 'voices' / 'ada' / 'calm.wav', project / 'global' / 'cards' / 'title.mp4'):
         assert files.fixed(p), p
     for p in (project, ep, ep / 'shots' / 'ada_shot.png', ep / 'render' / 'still.png', project / 'art' / 'x.png'):
         assert not files.fixed(p), p

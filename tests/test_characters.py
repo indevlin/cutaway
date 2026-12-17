@@ -41,25 +41,25 @@ def test_one_is_made_from_a_scene(scene, capsys):
     project = scene.project_dir
     before, was = scene.path.read_text(), still(scene, timeline(scene), 0.2)
     assert main(['character', 'new', 'ada', '--from', 'show/ep1', '--project', 'show']) == 0
-    c = characters.read(project / 'characters' / 'ada')
+    c = characters.read(project / 'global' / 'characters' / 'ada')
     assert c.data['name'] == 'Ada' and c.data['color'] == '#f2a6ff'
     assert c.data['views'] == {'ada': {'shot': 'ada_shot', 'zoom': 1.5}, 'ada2': {'shot': 'ada_shot', 'zoom': 2}}
     assert 'ada' not in yaml.safe_load((project / 'project.yaml').read_text())['cast']
     assert scene.path.read_text() == before
     assert np.array_equal(still(load(scene.path), timeline(load(scene.path)), 0.2), was)
     assert main(['new', 'show/ep2', 'Next']) == 0
-    for name in ('resources', 'characters'):
+    for name in ('resources', 'global', 'scenes', 'global/characters', 'resources/fonts'):
         assert (project / name).is_dir() and files.fixed(project / name)
     (project / 'scenes' / 'ep2' / 'scene.yaml').write_text('title: Next\nnumber: 4\nparts:\n  - {name: a, view: ada-ada2, lines: [{ada: Hi.}]}\n')
     ep = load(project / 'scenes' / 'ep2')
-    assert ep.views['ada-ada2'].shot == 'characters/ada/shots/ada_shot.png' and ep.views['ada-ada2'].who == ('ada',)
+    assert ep.views['ada-ada2'].shot == 'global/characters/ada/shots/ada_shot.png' and ep.views['ada-ada2'].who == ('ada',)
     assert ep.person('ada').name == 'Ada' and still(ep, timeline(ep), 0.1).any()
     assert main(['character', 'new', 'ada', '--project', 'show']) == 1
     assert main(['character', '--project', 'show']) == 0 and 'ada-ada2' in capsys.readouterr().out
 
 
 def test_looks_start_at_a_scene_and_can_be_asked_for(scene):
-    folder = scene.project_dir / 'characters' / 'cy'
+    folder = scene.project_dir / 'global' / 'characters' / 'cy'
     picture(folder / 'shots' / 'front.png', 40)
     picture(folder / 'looks' / 'party' / 'front.png', 120)
     picture(folder / 'looks' / 'suit' / 'smart.png', 220)
@@ -82,7 +82,7 @@ def test_looks_start_at_a_scene_and_can_be_asked_for(scene):
 
 
 def test_a_scenes_picture_of_the_same_name_is_used_instead(scene):
-    folder = scene.project_dir / 'characters' / 'cy'
+    folder = scene.project_dir / 'global' / 'characters' / 'cy'
     picture(folder / 'shots' / 'cy-screen.png', 40)
     (folder / 'character.yaml').write_text('name: Cy\nviews:\n  screen: {shot: cy-screen}\n  near: {like: screen, zoom: 2}\n')
     body = 'title: T\nnumber: 1\nlook: {shake: 0, vignette: 0}\nparts:\n  - {name: a, view: cy-near, for: 1}\n'
@@ -99,23 +99,23 @@ def test_a_scenes_picture_of_the_same_name_is_used_instead(scene):
 
 def test_the_unlisted_are_credited_only_in_scenes(scene):
     project = scene.project_dir
-    folder = project / 'characters' / 'cy'
+    folder = project / 'global' / 'characters' / 'cy'
     picture(folder / 'shots' / 'front.png', 40)
     (folder / 'character.yaml').write_text('name: Cy Marsh\nrole: Guest\nlisted: false\nviews: {front: {shot: front}}\n')
-    other = project / 'characters' / 'dee'
+    other = project / 'global' / 'characters' / 'dee'
     picture(other / 'face.png', 90)
     other.joinpath('character.yaml').write_text('name: Dee\nrole: Cook\nportrait: face.png\nlooks: {old: {from: 1, role: Baker}, later: {from: 90, role: Judge}}\n')
     ep = write(scene, 'title: T\nnumber: 1\nparts:\n  - {name: a, view: cy-front, lines: [{cy: Hello.}]}\n')
     assert publish.cast(ep) == [{'id': 'cy', 'name': 'Cy Marsh', 'lines': 1}]
     people = json.loads(publish.index(project).read_text())['cast']
     assert [p['id'] for p in people] == ['dee', 'ada', 'bob']
-    assert people[0] == {'id': 'dee', 'name': 'Dee', 'role': 'Baker', 'portrait': 'characters/dee/face.png'}
+    assert people[0] == {'id': 'dee', 'name': 'Dee', 'role': 'Baker', 'portrait': 'global/characters/dee/face.png'}
 
 
 def test_a_look_is_added_without_touching_the_rest(scene):
     project = scene.project_dir
     characters.make(project, 'ada')
-    path = project / 'characters' / 'ada' / 'character.yaml'
+    path = project / 'global' / 'characters' / 'ada' / 'character.yaml'
     path.write_text(path.read_text() + '# mine\n')
     run = ['character', 'look', 'ada', '--project', 'show']
     assert main([*run[:3], 'party', *run[3:], '--from', 'ep1', '--start', '3']) == 0
@@ -144,7 +144,7 @@ def test_masks_and_renames_follow(scene):
     assert data['views']['ada']['shot'] == 'ada_shot' and data['looks']['party']['views']['ada']['shot'] == 'hat'
     write(scene, 'title: T\nnumber: 1\nviews: {x: {shot: characters/ada/shots/ada_shot.png}}\nparts:\n  - {name: a, view: x, for: 1}\n')
     files.rename(c.folder / 'shots' / 'ada_shot.png', 'near')
-    assert 'characters/ada/shots/near.png' in scene.path.read_text()
+    assert 'shot: global/characters/ada/shots/near.png' in scene.path.read_text()
     assert files.fixed(c.folder) and files.fixed(c.path) and files.home_for(project / 'x.png', c.folder) == c.folder / 'shots'
 
 
@@ -157,7 +157,7 @@ def test_a_hole_in_a_picture_is_pointed_out(scene):
 
 
 def test_mistakes_are_named(scene):
-    folder = scene.project_dir / 'characters' / 'cy'
+    folder = scene.project_dir / 'global' / 'characters' / 'cy'
     folder.mkdir(parents=True)
     for text, said in (('nmae: Cy\n', 'unknown nmae'), ('looks: {hat: {colour: red}}\n', "look 'hat': unknown colour"), ('looks: {hat: {from: soon}}\n', 'number of a scene'), ('looks: {plain: {}}\n', 'means no look')):
         (folder / 'character.yaml').write_text(text)

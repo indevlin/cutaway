@@ -28,13 +28,14 @@ class Row:
     open: bool = False  # at first
     dim: bool = False
     strong: bool = False
+    section: bool = False  # a heading
     moves: bool = False  # can be dragged
     tip: str = ''
 
 
 class Painter(QStyledItemDelegate):
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
-        return QSize(60, 29)
+        return QSize(60, 36 if index.data(ROW).section else 29)
 
     def paint(self, p: QPainter, option, index) -> None:
         row: Row = index.data(ROW)
@@ -48,17 +49,26 @@ class Painter(QStyledItemDelegate):
             icon(glyph, ACCENT if row.strong else MUTED if row.folder or row.dim else INK, 16).paint(p, QRect(x, r.center().y() - 7, 16, 16))
             x += 23
         base = QFont(option.font)
+        if row.section:
+            r = r.adjusted(0, 7, 0, 0)
+            ink = QColor(INK if picked else MUTED)
+            base.setCapitalization(QFont.AllUppercase)
+            base.setLetterSpacing(QFont.PercentageSpacing, 108)
+            base.setPointSizeF(max(7.5, base.pointSizeF() - 1.5))
+            base.setWeight(QFont.DemiBold)
         small = QFont(base)
         small.setPointSizeF(max(7.5, base.pointSizeF() - 1.5))
         room = r.right() - x
-        if row.note:
+        if picked or row.strong:
+            base.setWeight(QFont.DemiBold)
+        p.setFont(base)
+        free = room - p.fontMetrics().horizontalAdvance(row.title) - 12  # the name comes first
+        if row.note and free > 16:
             p.setFont(small)
-            width = min(p.fontMetrics().horizontalAdvance(row.note) + 2, room // 2)
+            width = min(p.fontMetrics().horizontalAdvance(row.note) + 2, free)
             p.setPen(QColor(MUTED))
             p.drawText(QRect(r.right() - width, r.top(), width, r.height()), Qt.AlignVCenter | Qt.AlignRight, p.fontMetrics().elidedText(row.note, Qt.ElideRight, width))
             room -= width + 10
-        if picked or row.strong:
-            base.setWeight(QFont.DemiBold)
         p.setFont(base)
         p.setPen(ink)
         p.drawText(QRect(x, r.top(), room, r.height()), Qt.AlignVCenter | Qt.AlignLeft, p.fontMetrics().elidedText(row.title, Qt.ElideRight, room))
@@ -247,7 +257,8 @@ class Tree(QTreeWidget):
     # ── drawing ──────────────────────────────────────────────────────────────────────────
 
     def drawRow(self, p: QPainter, option, index) -> None:  # noqa: N802
-        r = QRect(3, option.rect.top() + 1, self.viewport().width() - 6, option.rect.height() - 2)
+        gap = 7 if index.data(ROW).section else 0
+        r = QRect(3, option.rect.top() + 1 + gap, self.viewport().width() - 6, option.rect.height() - 2 - gap)
         picked = self.selectionModel().isSelected(index)
         under = self.viewport().mapFromGlobal(self.cursor().pos())
         hover = self.viewport().underMouse() and option.rect.top() <= under.y() <= option.rect.bottom()
@@ -263,7 +274,7 @@ class Tree(QTreeWidget):
 
     def drawBranches(self, p: QPainter, rect, index) -> None:  # noqa: N802
         if self.model().hasChildren(index):
-            at = QRect(rect.right() - STEP + 3, rect.center().y() - 6, 13, 13)
+            at = QRect(rect.right() - STEP + 3, rect.center().y() - (3 if index.data(ROW).section else 6), 13, 13)
             icon('chevron' if self.isExpanded(index) else 'chevron-right', MUTED, 12).paint(p, at)
 
 

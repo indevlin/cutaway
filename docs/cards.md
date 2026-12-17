@@ -91,7 +91,7 @@ Editing `project.yaml`, or updating Cutaway, can change how a card looks in
 films rendered afterwards. To rule that out, freeze it:
 
 ```sh
-cutaway card freeze series       # writes cards/series.mp4
+cutaway card freeze series       # writes global/cards/series.mp4
 cutaway card thaw series         # draws it from project.yaml again
 ```
 
@@ -102,7 +102,7 @@ matches the clip. A card with the title or number in it can't be frozen.
 ## Styles of your own
 
 ```sh
-cutaway card copy stencil rusty            # this project's styles/rusty.yaml
+cutaway card copy stencil rusty            # global/styles/rusty.yaml
 cutaway card copy stencil rusty --shared   # ROOT/styles/, for every project
 ```
 

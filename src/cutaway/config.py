@@ -7,7 +7,7 @@
       cache/PROJECT/SCENE/      everything that can be made again
     ROOT/                       your work: the config's root
       voices/NAME/              voices any project can use
-      projects/PROJECT/         project.yaml, characters/, resources/, voices/, shots/, art/, fonts/
+      projects/PROJECT/         project.yaml, global/ and resources/
         scenes/SCENE/           scene.yaml, shots/, lines/, masks/, render/
 
 An environment variable named for a setting, such as CUTAWAY_ROOT, wins over the file.

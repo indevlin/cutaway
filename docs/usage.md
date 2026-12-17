@@ -15,6 +15,7 @@ folder.
 | `card [list\|styles\|sheet\|show\|play\|add\|copy\|freeze\|thaw]` | title cards and thumbnails: [cards.md](cards.md) |
 | `character [list]`, `character new WHO [--from SCENE]` | the people any scene can use: [characters.md](characters.md) |
 | `character look WHO NAME [--start N] [--from SCENE]` | another outfit, from scene N onwards |
+| `sort [PROJECT] [--go]` | moves an older project's folders into `global/` and `resources/` |
 | `rename SCENE\|PATH NAME` | renames a scene with its films, or a picture, folder or project, and changes the files that name it |
 | `projects` | the projects there are, and their scenes |
 | `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
@@ -70,13 +71,6 @@ ROOT/
   projects/PROJECT/
     cutaway.json           what other programs read about it
     project.yaml           cast, fonts, cards, opening and closing
-    characters/NAME/       character.yaml, shots/, looks/
-    resources/             notes and reference material; nothing in it is used
-    voices/NAME/           this project's voices; they come before shared ones
-    shots/  art/  fonts/   what its scenes share
-    styles/                card styles of its own
-    cards/                 frozen cards
-    templates/default/     what a new scene starts from
     scenes/SCENE/
       scene.yaml
       shots/               its pictures
@@ -85,7 +79,30 @@ ROOT/
       links.yaml           where its films were uploaded
       render/              SCENE.mp4, SCENE-TARGET.mp4, SCENE.transcript.md, SCENE-poster.jpg,
                            SCENE.cutaway.json, captions/, stills
+    global/                what any scene can use
+      characters/NAME/     character.yaml, shots/, looks/
+      voices/NAME/         this project's voices; they come before shared ones
+      shots/               pictures
+      styles/              card styles of its own
+      templates/default/   what a new scene starts from
+      cards/               frozen cards
+    resources/
+      fonts/  art/         what project.yaml and the scenes name
+      docs/                notes and plans
+      ...                  anything else; Cutaway leaves it alone
 ```
+
+A path in YAML can leave out `global/` and `resources/`: `fonts/titles.ttf` is found in
+`resources/fonts/`.
+
+A project from before has these folders beside `project.yaml`, and works the same. To sort it:
+
+```sh
+cutaway sort dockside          # says what would move
+cutaway sort dockside --go
+```
+
+Only folders move. No file is changed, and nothing is written over.
 
 ## Templates
 

@@ -4,6 +4,18 @@
 and every file in them. Click a scene to work on it, a project for what its scenes share,
 or a file to see it.
 
+## The list on the left
+
+| Heading | Under it |
+|---|---|
+| **Scenes** | each scene, with its own pictures, speech and films |
+| **Global** | what any scene can use: [characters](characters.md), [voices](voices.md), shots, card styles, templates |
+| **Resources** | fonts and art, and notes, plans, blanks or anything else that goes with the project |
+
+They're the folders `scenes/`, `global/` and `resources/`. Rest the mouse on a folder, or click
+it, to see what it's for. An older project has its folders elsewhere: right-click the project to
+sort them.
+
 ## Files
 
 | To | |
@@ -11,7 +23,7 @@ or a file to see it.
 | add pictures | drop them on a scene: they go in its `shots/`. Anything else goes in the folder it's dropped on. Or **Add files…**, Ctrl+I |
 | use one in a scene | pick it, then **Frame it** |
 | rename | F2, or right-click |
-| move | drag it. A picture dropped on a project goes in the `shots/` every scene shares |
+| move | drag it. A picture dropped on a project goes in `global/shots/` |
 | copy | right-click. A scene's copy has its pictures and speech, and not its films |
 | delete | Delete, or right-click. It goes to the wastebasket if the computer has one |
 
@@ -22,7 +34,7 @@ Renaming a scene renames its films, poster and transcript too. A website that ha
 taken it in knows it by its old name.
 
 Some files keep their names because Cutaway finds them by them: `shots`, speech in `lines/`,
-films, and voices. `resources` is for notes and reference material, and `characters` for [the people scenes share](characters.md).
+films, and voices. 
 A folder shows its pictures side by side, and text can be edited in place.
 
 ## A scene

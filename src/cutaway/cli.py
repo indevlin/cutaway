@@ -11,7 +11,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, cardshop, characters, checks, config, files, picker, publish, styles, targets, voices
+from . import NAME, SLUG, __version__, cardshop, characters, checks, config, files, layout, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
@@ -158,10 +158,6 @@ moods:
 '''
 
 
-#: Folders every project has, old ones too once they have a new scene.
-STANDARD = ('characters', 'resources')
-
-
 def cmd_new(a) -> int:
     here = current()
     if a.scene.count('/') == 1 and not spelled_out(a.scene):
@@ -180,15 +176,16 @@ def cmd_new(a) -> int:
     if a.like and a.template:
         fail('give --like or --template, not both')
         return 2
-    for given, place in ((a.like, 'scenes'), (a.template, 'templates')):
-        if given and not (project / place / given / 'scene.yaml').is_file():
-            raise SceneError(f'{project / place / given} has no scene.yaml')
+    for given, above in ((a.like, project / 'scenes'), (a.template, layout.place(project, 'templates'))):
+        if given and not (above / given / 'scene.yaml').is_file():
+            raise SceneError(f'{above / given} has no scene.yaml')
     if not (project / 'project.yaml').exists():
-        for part in ('voices/host', 'shots', 'art', 'fonts', 'styles', 'templates/default', 'scenes'):
-            (project / part).mkdir(parents=True, exist_ok=True)
+        host, default = layout.place(project, 'voices') / 'host', cardshop.template(project, 'default')
+        for part in (host, default, project / 'scenes'):
+            part.mkdir(parents=True, exist_ok=True)
         (project / 'project.yaml').write_text(PROJECT.format(name=json.dumps(project.name), slug=SLUG), encoding='utf-8')
-        (project / 'templates' / 'default' / 'scene.yaml').write_text(SCENE, encoding='utf-8')
-        (project / 'voices' / 'host' / 'voice.yaml').write_text(VOICE, encoding='utf-8')
+        (default / 'scene.yaml').write_text(SCENE, encoding='utf-8')
+        (host / 'voice.yaml').write_text(VOICE, encoding='utf-8')
         ok(f'new project {project}')
     number = a.number or 1 + max([int(read_yaml(p).get('number', 0)) for p in project.glob('scenes/*/scene.yaml')], default=0)
     if a.like:
@@ -197,10 +194,25 @@ def cmd_new(a) -> int:
         source = cardshop.template(project, a.template or 'default')
         if not (source / 'scene.yaml').is_file() and not a.template:
             source = None
-    for part in STANDARD:
-        (project / part).mkdir(exist_ok=True)
+    for part in layout.HOME:
+        if part != 'cards':
+            layout.place(project, part).mkdir(parents=True, exist_ok=True)
     cardshop.start(folder, a.title, number, source, SCENE)
     ok(f'new scene {folder}' + (f' from {source.parent.name}/{source.name}' if source else '') + f'; its pictures go in {folder / "shots"}')
+    return 0
+
+
+def cmd_sort(a) -> int:
+    project = project_folder(a.project)
+    found = layout.unsorted(project)
+    if not found:
+        ok(f'{project.name} is sorted already')
+        return 0
+    if a.go:
+        layout.sort(project)
+    for old, new in found:
+        print(f'  {old.name + "/":14} {"is now" if a.go else "to"} {new.relative_to(project)}/')
+    ok(f'{project.name} is sorted; nothing in its files had to change') if a.go else print(f'Nothing has moved. To do it: {SLUG} sort {project.name} --go')
     return 0
 
 
@@ -220,7 +232,7 @@ def cmd_rename(a) -> int:
 def cmd_template(a) -> int:
     project = project_folder(a.project)
     if a.action == 'list':
-        for p in sorted(project.glob('templates/*/scene.yaml')):
+        for p in sorted(layout.place(project, 'templates').glob('*/scene.yaml')):
             extra = sorted(q.name for q in p.parent.iterdir() if q.name != 'scene.yaml')
             print(f'{p.parent.name:16} ' + (', '.join(extra) and 'with ' + ', '.join(extra)))
         return 0
@@ -333,7 +345,7 @@ def cmd_character(a) -> int:
         return 0
     found = characters.everyone(project)
     if a.who not in found:
-        raise SceneError(f'no character called {a.who} in {project / "characters"}: {SLUG} character new {a.who}')
+        raise SceneError(f'no character called {a.who} in {layout.place(project, "characters")}: {SLUG} character new {a.who}')
     folder = characters.add_look(found[a.who], name, a.start, there)
     ok(f'{a.who} has a look called {name}; its pictures go in {folder}')
     return 0
@@ -519,7 +531,7 @@ def cmd_voice(a) -> int:
     own = None if a.shared else project_folder(a.project) if a.project or current() else None
     shared = config.shared_voices() if own else config.root() / 'voices'
     if a.action == 'list':
-        for root in filter(None, (own and own / 'voices', shared)):
+        for root in filter(None, (own and layout.place(own, 'voices'), shared)):
             print(c('2', str(root)))
             for folder in sorted(p.parent for p in root.glob('*/voice.yaml')):
                 v = Voice(folder)
@@ -689,6 +701,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--number', type=int)
     p.add_argument('--template', default='', metavar='NAME', help='start from templates/NAME instead of templates/default')
     p.add_argument('--like', default='', metavar='SCENE', help='start from another scene, without its pictures, speech and film')
+    p = add('sort', cmd_sort, 'move the folders of an older project into global/ and resources/', False)
+    p.add_argument('project', nargs='?', default='', help='default: the project you are in')
+    p.add_argument('--go', action='store_true', help='move them; without it, only says what would move')
     p = add('rename', cmd_rename, 'rename a scene, or one of its files, and what names it', False)
     p.add_argument('what', help='SCENE, or a path to a picture, folder or project')
     p.add_argument('name')
@@ -789,7 +804,7 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         sys.stderr.close()
         return 0
-    except (SceneError, StyleError, VoiceError, ConfigError, targets.TargetError, OSError, subprocess.CalledProcessError) as exc:
+    except (SceneError, StyleError, layout.LayoutError, VoiceError, ConfigError, targets.TargetError, OSError, subprocess.CalledProcessError) as exc:
         fail(str(exc))
         return 1
     except KeyboardInterrupt:

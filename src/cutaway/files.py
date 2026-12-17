@@ -13,6 +13,7 @@ import yaml
 
 from . import config, publish
 from .edit import flow
+from .layout import HOME, named, place, section
 from .model import IMAGES, SceneError, find_shot
 
 #: A folder's own file is shown as the folder.
@@ -100,22 +101,28 @@ def mentions(text: str) -> Iterator[Mention]:
 
 
 def documents(project: Path) -> list[Path]:
-    return [p for p in (project / 'project.yaml', *sorted(project.glob('scenes/*/scene.yaml')), *sorted(project.glob('templates/*/scene.yaml')), *sorted(project.glob('characters/*/character.yaml'))) if p.is_file()]
+    return [p for p in (project / 'project.yaml', *sorted(project.glob('scenes/*/scene.yaml')), *sorted(place(project, 'templates').glob('*/scene.yaml')), *sorted(place(project, 'characters').glob('*/character.yaml'))) if p.is_file()]
 
 
 def _places(doc: Path, project: Path, trail: tuple[str, ...] = ()) -> list[Path]:
     if doc.name == 'character.yaml':
         look = [doc.parent / 'looks' / trail[1]] if len(trail) > 1 and trail[0] == 'looks' else []
         return [*look, doc.parent / 'shots']
-    theirs = [p for p in sorted(project.glob('characters/*/shots')) + sorted(project.glob('characters/*/looks/*')) if p.is_dir()]
-    return [project / 'shots', *theirs] if doc.name == 'project.yaml' else [doc.parent / 'shots', project / 'shots', *theirs]
+    shared = [place(project, 'shots'), *_theirs(project)]
+    return shared if doc.name == 'project.yaml' else [doc.parent / 'shots', *shared]
+
+
+def _theirs(project: Path) -> list[Path]:
+    '''Folders of the characters' pictures.'''
+    people = place(project, 'characters')
+    return [p for p in sorted(people.glob('*/shots')) + sorted(people.glob('*/looks/*')) if p.is_dir()]
 
 
 def _means(doc: Path, project: Path, m: Mention) -> Optional[Path]:
     '''The file a value names, if it is one.'''
     under = _places(doc, project, m.trail)
     if m.shot and '/' in m.value:
-        return project / m.value if (project / m.value).is_file() else None
+        return named(project, m.value)
     if m.shot:
         try:
             return find_shot(under, m.value)
@@ -127,7 +134,7 @@ def _means(doc: Path, project: Path, m: Mention) -> Optional[Path]:
         p = base / m.value
         if p.is_file() and (Path(m.value).suffix or m.value == p.name):
             return p
-    return None
+    return named(project, m.value) if '/' in m.value and Path(m.value).suffix else None
 
 
 def uses(path: Path) -> list[str]:
@@ -143,7 +150,7 @@ def uses(path: Path) -> list[str]:
 
 def _stands_in(path: Path, project: Path) -> bool:
     '''Whether a scene's picture has the name of a character's, which it is used instead of.'''
-    return any(p.stem == path.stem for d in (*project.glob('characters/*/shots'), *project.glob('characters/*/looks/*')) if d.is_dir() for p in d.iterdir())
+    return any(p.stem == path.stem for d in _theirs(project) for p in d.iterdir())
 
 
 # ── renaming and moving ──────────────────────────────────────────────────────────────
@@ -293,8 +300,12 @@ def _move_cache(old: Path, new: Path) -> None:
 
 def home_for(file: Path, folder: Path) -> Path:
     '''Where a file let go on a folder belongs: a scene's or a project's pictures go in its shots.'''
-    top = folder in (project_of(folder), scene_of(folder)) or (folder / 'character.yaml').is_file()
-    return folder / 'shots' if top and file.suffix.lower() in IMAGES else folder
+    if file.suffix.lower() not in IMAGES:
+        return folder
+    project = project_of(folder)
+    if project and folder in (project, project / 'scenes', project / 'global'):
+        return place(project, 'shots')
+    return folder / 'shots' if folder == scene_of(folder) or (folder / 'character.yaml').is_file() else folder
 
 
 def add(given: list[Path], folder: Path, said: Callable[[str], None] = lambda text: None) -> list[Path]:
@@ -333,15 +344,16 @@ def fixed(path: Path) -> str:
         return 'It is not in a project.'
     if path == project or path == scene:
         return ''
-    if path.parent == project and path.name in ('scenes', 'shots', 'characters', 'voices', 'art', 'fonts', 'styles', 'cards', 'templates'):
+    if section(path):
+        return f'Every project has its {path.name} there.'
+    if path.name in HOME and path == place(project, path.name):
         return f'Cutaway looks for a project\'s {path.name} there.'
-    if path.parent == project and path.name == 'resources':
-        return 'Every project has its resources there.'
-    if path.parent == project / 'characters' and (path / 'character.yaml').is_file():
+    people, sounds = place(project, 'characters'), place(project, 'voices')
+    if path.parent == people and (path / 'character.yaml').is_file():
         return 'Scenes know a character by its folder\'s name.'
-    if path.parent.parent == project / 'characters' and path.name in ('character.yaml', 'shots', 'looks'):
+    if path.parent.parent == people and path.name in ('character.yaml', 'shots', 'looks'):
         return f'Cutaway looks for a character\'s {path.name} there.'
-    if path.parent.name == 'looks' and path.parent.parent.parent == project / 'characters':
+    if path.parent.name == 'looks' and path.parent.parent.parent == people:
         return 'A look\'s pictures are found by its name in character.yaml.'
     if scene and path.parent == scene and path.name in ('shots', 'lines', 'masks', 'render', 'links.yaml'):
         return f'Cutaway looks for a scene\'s {path.name} there.'
@@ -349,11 +361,11 @@ def fixed(path: Path) -> str:
         return 'Speech is found by its file\'s name.'
     if scene and (scene / 'render' in path.parents) and re.match(rf'{re.escape(scene.name)}[.-]', path.name):
         return 'Films and the files with them are named after their scene. Rename the scene instead.'
-    if path.parent == project / 'voices':
+    if path.parent == sounds:
         return 'A voice is found by its character\'s name in project.yaml.'
-    if path.parent.parent == project / 'voices':
+    if path.parent.parent == sounds:
         return 'A voice\'s clips are found by their mood\'s name.'
-    if project / 'cards' in path.parents:
+    if place(project, 'cards') in path.parents:
         return 'A frozen card is found by the card\'s name.'
     return ''
 

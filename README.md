@@ -34,7 +34,9 @@ Character voices need a speech model as well: [docs/voices.md](docs/voices.md).
 ~/cutaway/                        the root: your work
   voices/                         voices any project can use
   projects/PROJECT/
-    project.yaml  characters/  resources/  voices/  shots/  art/  fonts/  styles/  templates/
+    project.yaml
+    global/                       characters/  voices/  shots/  styles/  templates/
+    resources/                    fonts/  art/  docs/
     scenes/SCENE/
       scene.yaml  shots/  lines/
       render/                     the finished film

@@ -14,6 +14,7 @@ import numpy as np
 
 from . import cards, config, render, styles
 from .director import timeline
+from .layout import place
 from .model import SceneError, Scene, assemble, frozen_note, pictures, read_yaml
 from .picture import Painter
 
@@ -38,7 +39,7 @@ def still(ep: Scene, at: Optional[float] = None, scale: float = 1.0) -> np.ndarr
 
 def sheet(project: Path, out: Path) -> Path:
     '''Every style, with the project's name and one of its pictures.'''
-    own = pictures(project / 'shots') or [p for d in sorted(project.glob('scenes/*/shots')) for p in pictures(d)]
+    own = pictures(place(project, 'shots')) or [p for d in sorted(project.glob('scenes/*/shots')) for p in pictures(d)]
     tiles = []
     for name in sorted(styles.available(project)):
         takes = styles.read(name, project)['vars']
@@ -91,7 +92,7 @@ def copy_style(project: Optional[Path], style: str, name: str) -> Path:
     found = styles.available(project)
     if style not in found:
         raise SceneError(f'no card style called {style!r}; there is {", ".join(sorted(found))}')
-    out = (project or config.root()) / 'styles' / f'{name}.yaml'
+    out = (place(project, 'styles') if project else config.root() / 'styles') / f'{name}.yaml'
     if out.exists():
         raise SceneError(f'{out} is already there')
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -105,8 +106,8 @@ def freeze(project: Path, name: str) -> Path:
     if name == 'black' or styles.depends_on_scene(cards.resolved(ep, name)):
         raise SceneError(f'the {name} card has the title or number in it, so each scene needs its own')
     render.prepare_card(ep, name)
-    folder = project / 'cards'
-    folder.mkdir(exist_ok=True)
+    folder = place(project, 'cards')
+    folder.mkdir(parents=True, exist_ok=True)
     length = timeline(ep).end
     card, tmp = cards.Card(Painter(ep), name), folder / f'part-{name}.mp4'
     proc = subprocess.Popen(render.video(tmp, card.size, ep.fps, 12, 'slow'), stdin=subprocess.PIPE)
@@ -125,14 +126,14 @@ def freeze(project: Path, name: str) -> Path:
 def thaw(project: Path, name: str) -> bool:
     was = bool(frozen_note(project, name))
     for end in ('mp4', 'json'):
-        (project / 'cards' / f'{name}.{end}').unlink(missing_ok=True)
+        (place(project, 'cards') / f'{name}.{end}').unlink(missing_ok=True)
     return was
 
 
 def stale(project: Path) -> list[str]:
     '''Frozen cards whose description has changed since.'''
     out = []
-    for note in sorted((project / 'cards').glob('*.json')):
+    for note in sorted(place(project, 'cards').glob('*.json')):
         made = frozen_note(project, note.stem)
         if not made:
             continue
@@ -149,7 +150,7 @@ def stale(project: Path) -> list[str]:
 
 
 def template(project: Path, name: str) -> Path:
-    return project / 'templates' / name
+    return place(project, 'templates') / name
 
 
 def set_top(text: str, key: str, value: str) -> str:

@@ -50,7 +50,7 @@ can use. With your root at `~/cutaway`:
   voices/
     announcer/voice.yaml    shared
   projects/PROJECT/
-    voices/
+    global/voices/
       nyah/voice.yaml       the description, written by you
       nyah/calm.wav         the voice, once it's cast
 ```

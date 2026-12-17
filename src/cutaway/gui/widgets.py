@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, Q
 
 from .. import targets, voices
 from ..config import ConfigError
+from ..layout import LayoutError
 from ..model import SceneError
 from ..styles import StyleError
 from .style import INK, ON_ACCENT, icon
@@ -120,7 +121,7 @@ def card() -> QFrame:
     return f
 
 
-ERRORS = (SceneError, StyleError, ConfigError, targets.TargetError, voices.VoiceError, OSError)
+ERRORS = (LayoutError, SceneError, StyleError, ConfigError, targets.TargetError, voices.VoiceError, OSError)
 
 
 class Picture(QLabel):

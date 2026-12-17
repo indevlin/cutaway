@@ -54,8 +54,8 @@ def test_the_walkthrough(speech_model, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(project)
     (project / 'project.yaml').write_text(project_yaml + 'size: [320, 180]\nfps: 10\n')
     for who in ('hana', 'otto'):
-        (project / 'voices' / who).mkdir()
-        (project / 'voices' / who / 'voice.yaml').write_text(voice)
+        (project / 'global' / 'voices' / who).mkdir()
+        (project / 'global' / 'voices' / who / 'voice.yaml').write_text(voice)
         for mood in yaml.safe_load(voice)['moods']:
             assert main(['voice', 'audition', who, mood, '--count', '3']) == 0 and main(['voice', 'keep', who, mood, '3']) == 0
     scene = project / 'scenes' / 'ds0001'

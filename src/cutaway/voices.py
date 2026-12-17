@@ -90,7 +90,8 @@ class Voice:
 def auditions(voice: Voice, mood: str) -> Path:
     '''Candidates are kept in the cache, until one is kept for good.'''
     shared = voice.folder.parent == config.shared_voices()
-    owner = 'voices' if shared else Path(voice.folder.parent.parent.name) / 'auditions'
+    project = next((p.name for p in voice.folder.parents if (p / 'project.yaml').is_file()), voice.folder.parent.parent.name)
+    owner = 'voices' if shared else Path(project) / 'auditions'
     return config.cache() / owner / voice.id / mood
 
 

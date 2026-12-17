@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .. import NAME, __version__, cardshop, checks, config, edit, files, publish, render, targets, voices
+from .. import NAME, __version__, cardshop, checks, config, edit, files, layout, publish, render, targets, voices
 from ..config import ConfigError
 from ..director import clock, plain, timeline
 from ..helpdocs import book
@@ -355,11 +355,12 @@ class Voices(QWidget):
         at = self.picked_now()
         self.tree.blockSignals(True)
         self.tree.clear()
-        cast = [*map(str, read_yaml(project / 'project.yaml').get('cast') or {}), *(p.parent.name for p in sorted(project.glob('characters/*/character.yaml')))]
-        folders = {p.parent.name: p.parent for root in (config.shared_voices(), project / 'voices') for p in root.glob('*/voice.yaml')}
+        cast = [*map(str, read_yaml(project / 'project.yaml').get('cast') or {}), *(p.parent.name for p in sorted(layout.place(project, 'characters').glob('*/character.yaml')))]
+        own = layout.place(project, 'voices')
+        folders = {p.parent.name: p.parent for root in (config.shared_voices(), own) for p in root.glob('*/voice.yaml')}
         for who in dict.fromkeys([*cast, *folders]):
-            v = voices.Voice(folders.get(who, project / 'voices' / who))
-            shared = v.folder.parent != project / 'voices' and v.path.is_file()
+            v = voices.Voice(folders.get(who, own / who))
+            shared = v.folder.parent != own and v.path.is_file()
             top = QTreeWidgetItem([who, 'shared' if shared else '' if v.path.is_file() else 'no voice'])
             top.setData(0, Qt.UserRole, (v.folder, ''))
             self.tree.addTopLevelItem(top)
@@ -652,31 +653,39 @@ class MainWindow(QMainWindow):
     def rows(self) -> list[Row]:
         root = config.projects()
         found = sorted((p.parent for p in root.glob('*/project.yaml')), key=lambda p: files.natural(p.name))
-        out = []
+        out: list[Row] = []
 
-        def under(folder: Path, parent: Path) -> None:
-            for p in files.listed(folder):
-                what = kind(p)
-                inside = files.listed(p) if what == 'folder' else []
-                out.append(Row(
-                    str(p), p.name, note=str(len(inside) or '') if what == 'folder' else '', glyph=GLYPHS[what], parent=str(parent), folder=what == 'folder',
-                    dim=what == 'folder' and not inside, moves=not files.fixed(p)))
-                if what == 'folder':
-                    under(p, p)
+        def row(p: Path, above: Path, **more) -> None:
+            folder = p.is_dir()
+            inside = files.listed(p) if folder else []
+            out.append(Row(
+                str(p), p.name, note=str(len(inside) or ''), glyph=GLYPHS[kind(p)], parent=str(above), folder=folder, dim=folder and not inside, moves=not files.fixed(p), **more))
+            if folder:
+                for q in files.listed(p):
+                    row(q, p)
 
         for project in found:
             out.append(Row(str(project), project.name, glyph='folder', folder=True, strong=True, open=len(found) < 6 or project == self.project, tip=str(project)))
-            for scene in sorted((p.parent for p in project.glob('scenes/*/scene.yaml')), key=lambda p: files.natural(p.name)):
+            scenes = sorted((p.parent for p in project.glob('scenes/*/scene.yaml')), key=lambda p: files.natural(p.name))
+            out.append(Row(str(project / 'scenes'), 'Scenes', note=str(len(scenes) or ''), parent=str(project), folder=True, open=True, section=True, tip=layout.ABOUT['scenes']))
+            for scene in scenes:
                 title = files.title_of(scene)
-                out.append(Row(str(scene), scene.name, note=title if title != scene.name else '', glyph='video', parent=str(project), tip=title))
-                under(scene, scene)
-            for p in files.listed(project):
-                if p.name != 'scenes':
-                    inside = files.listed(p) if p.is_dir() else []
-                    out.append(Row(
-                        str(p), p.name, note=str(len(inside) or ''), glyph=GLYPHS[kind(p)], parent=str(project), folder=p.is_dir(), dim=p.is_dir() and not inside, moves=not files.fixed(p)))
-                    if p.is_dir():
-                        under(p, p)
+                out.append(Row(str(scene), scene.name, note=title if title != scene.name else '', glyph='video', parent=str(project / 'scenes'), tip=title))
+                for p in files.listed(scene):
+                    row(p, scene)
+            rest = [p for p in files.listed(project) if p.name != 'scenes']
+            for name in layout.SECTIONS:
+                top = project / name
+                # folders an older project has beside project.yaml are under the heading they belong to
+                inside = [*files.listed(top), *(old for old, new in layout.unsorted(project) if new.parent == top)]
+                if not inside and not top.is_dir():
+                    continue
+                out.append(Row(str(top), name.capitalize(), parent=str(project), folder=True, open=True, section=True, tip=layout.ABOUT[name]))
+                for p in inside:
+                    row(p, top, tip=layout.ABOUT.get(p.name, '') if p == layout.place(project, p.name) else '') if p.name in layout.HOME else row(p, top)
+                rest = [p for p in rest if p != top and p not in inside]
+            for p in rest:
+                row(p, project)
         return out
 
     def fill_tree(self) -> None:
@@ -743,7 +752,7 @@ class MainWindow(QMainWindow):
         if was:
             self.watcher.removePaths(was)
         there = [self.project.parent, self.project, self.project / 'project.yaml', self.project / 'scenes']
-        there += [p for p in (self.project / 'shots', self.project / 'art', self.project / 'characters', self.project / 'resources') if p.is_dir()]
+        there += [p for p in (*(self.project / s for s in layout.SECTIONS), *(layout.place(self.project, n) for n in layout.HOME)) if p.is_dir()]
         if self.scene:
             there += [self.scene, self.scene / 'scene.yaml', *(p for p in self.scene.iterdir() if p.is_dir())] if self.scene.is_dir() else []
         if self.file:
@@ -760,14 +769,16 @@ class MainWindow(QMainWindow):
         folder = path if path.is_dir() else path.parent
         stuck = bool(files.fixed(path))
         out: list = []
-        if path == project:
+        if path == project or layout.section(path) == 'scenes':
             out += [('New scene…', 'plus', self.new_scene), None]
+        if path == project and layout.unsorted(project):
+            out += [('Sort its folders into global and resources', 'folder', self.sort_folders), None]
         if path == scene:
             out += [('Draft', 'play', self.draft), ('Render', 'video', self.render), ('Copy as a new scene…', 'copy', lambda: self.copy(key)), None]
         out += [(f'Add files to {folder.name}…', 'image', lambda: self.add_files(folder)), ('New folder…', 'folder', lambda: self.new_folder(folder)), None, ('Rename…', 'edit', lambda: self.rename(key), stuck)]
         if path.is_file():
             out += [('Make a copy', 'copy', lambda: self.copy(key)), ('Open', 'link', lambda: self.open_file(path))]
-        return out + [('Show the folder', 'folder-open', lambda: self.show_folder(folder)), None, ('Delete…', 'trash', lambda: self.delete(key))]
+        return out + [('Show the folder', 'folder-open', lambda: self.show_folder(folder)), None, ('Delete…', 'trash', lambda: self.delete(key), bool(layout.section(path)))]
 
     def can_drop(self, what: str, where: str) -> bool:
         if not what or not where:
@@ -856,8 +867,19 @@ class MainWindow(QMainWindow):
             if new := self.change('Not copied', make):
                 self.go_to(new)
 
+    def sort_folders(self) -> None:
+        project = self.project
+        moved = layout.unsorted(project)
+        where = '\n'.join(f'{old.name}   to   {new.relative_to(project)}' for old, new in moved)
+        if confirm(self, 'Sort the folders', f'{where}\n\nScenes find everything as before, and none of the files change.', 'Sort them'):
+            self.change('Not sorted', lambda: layout.sort(project) and project)
+            self.file = None
+            self.go_to(self.scene or project)
+
     def delete(self, key: str) -> None:
         path = Path(key)
+        if layout.section(path):
+            return
         used = files.uses(path) if path not in (files.scene_of(path), files.project_of(path)) else []
         what = f'Delete {path.name}' + (f' and the {files.below(path)} files in it' if path.is_dir() else '') + '?' + (f' {", ".join(used)} uses it.' if used else '')
         if not confirm(self, 'Delete', what, 'Delete'):
@@ -899,7 +921,7 @@ class MainWindow(QMainWindow):
             return
         if self.scene is None:
             self.title.setText(str(read_yaml_or(self.project / 'project.yaml').get('name') or self.project.name))
-            self.sub.setText(str(self.project))
+            self.sub.setText(str(self.project) + ('   Right-click it to sort its folders' if layout.unsorted(self.project) else ''))
             self.project_script.open(self.project / 'project.yaml')
             for panel in (self.cards, self.voices):
                 try:

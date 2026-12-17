@@ -85,8 +85,9 @@ Its own `opening`, `closing` or `targets` replaces the project's; `false` leaves
 
 ## Files
 
-Pictures are found in the scene's `shots/`, then the project's, then its characters'. Fonts, art and
-sound files are looked for beside scene.yaml, then beside project.yaml.
+Pictures are found in the scene's `shots/`, then `global/shots/`, then its characters'. Fonts, art and
+sound files are looked for beside scene.yaml, then beside project.yaml, then in `global/` and
+`resources/`.
 
 ## Views
 

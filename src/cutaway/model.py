@@ -15,6 +15,7 @@ from typing import Any, Optional
 import yaml
 
 from . import config, targets
+from .layout import named, place
 from .identity import SLUG
 from .styles import TIMING
 
@@ -185,15 +186,15 @@ class Scene:
     @property
     def shots(self) -> list[Path]:
         '''Where pictures are: the scene's own, the project's, then its characters'.'''
-        own = [self.project_dir / 'characters' / who for who in self.looks]
+        own = [place(self.project_dir, 'characters') / who for who in self.looks]
         theirs = [p for d in own for p in ([d / 'looks' / self.looks[d.name]] if self.looks[d.name] else []) + [d / 'shots']]
-        return [self.path.parent / 'shots', self.project_dir / 'shots', *theirs]
+        return [self.path.parent / 'shots', place(self.project_dir, 'shots'), *theirs]
 
     def frozen(self, card: str) -> Optional[Path]:
         '''The finished clip of a card that has been frozen.'''
         note = frozen_note(self.project_dir, card)
         w, h = note.get('size', self.size) if note else (0, 1)
-        return self.project_dir / 'cards' / f'{card}.mp4' if note and abs(w / h - self.size[0] / self.size[1]) < 0.01 else None
+        return place(self.project_dir, 'cards') / f'{card}.mp4' if note and abs(w / h - self.size[0] / self.size[1]) < 0.01 else None
 
     def voice(self, name: str) -> Path:
         return voice_folder(self.project_dir, name)
@@ -211,13 +212,13 @@ class Scene:
 
     def picture(self, tag: str) -> Path:
         '''A view's shot: part of a name, or a path in the project.'''
-        if '/' in tag and (self.project_dir / tag).is_file():
-            return self.project_dir / tag
+        if '/' in tag and (there := named(self.project_dir, tag)):
+            return there
         return find_shot(self.shots, tag)
 
     def mask(self, name: str) -> Path:
         own = self.path.parent / name
-        return own if own.is_file() or not (self.project_dir / name).is_file() else self.project_dir / name
+        return own if own.is_file() else named(self.project_dir, name) or own
 
     def file(self, name: Any) -> Path:
         '''A file named in either yaml: beside the scene, else in the project.'''
@@ -225,12 +226,12 @@ class Scene:
         if p.is_absolute():
             return p
         own = self.path.parent / p
-        return own if own.is_file() else self.project_dir / p
+        return own if own.is_file() else named(self.project_dir, str(p)) or self.project_dir / p
 
 
 def voice_folder(project: Path, name: str) -> Path:
     '''The project's voice of that name, else the shared one, else where the project's would go.'''
-    own, shared = project / 'voices' / name, config.shared_voices()
+    own, shared = place(project, 'voices') / name, config.shared_voices()
     if not (own / 'voice.yaml').is_file() and shared and (shared / name / 'voice.yaml').is_file():
         return shared / name
     return own
@@ -408,7 +409,7 @@ def card_part(item: Any, cards: dict, project: Path) -> Any:
 
 def frozen_note(project: Path, name: str) -> dict:
     '''What a frozen card was when it was frozen; empty when it isn't.'''
-    clip, note = project / 'cards' / f'{name}.mp4', project / 'cards' / f'{name}.json'
+    clip, note = place(project, 'cards') / f'{name}.mp4', place(project, 'cards') / f'{name}.json'
     return json.loads(note.read_text(encoding='utf-8')) if clip.is_file() and note.is_file() else {}
 
 
@@ -472,7 +473,7 @@ def settled(view: View, scene: Path, project: Path, people: list, looks: dict[st
     if '/' in view.shot or Path(view.shot).is_absolute() or not people:
         return view
     if not own:
-        for folder in (scene / 'shots', project / 'shots'):
+        for folder in (scene / 'shots', place(project, 'shots')):
             if any(view.shot in p.name for p in pictures(folder)):
                 return view
     for c in people:

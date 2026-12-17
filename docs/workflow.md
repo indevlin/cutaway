@@ -57,7 +57,7 @@ cutaway card freeze series        # once you like it: the same clip in every sce
 Needs the speech model: [voices.md](voices.md). Without it, carry on; the film
 has captions timed to be read.
 
-Write `voices/hana/voice.yaml`:
+Write `global/voices/hana/voice.yaml`:
 
 ```yaml
 description: >-
@@ -98,7 +98,7 @@ For a conversation, take:
 
 Walking and gestures are cut around: someone leaves, the view changes, they've
 arrived. Put the pictures in `scenes/ds0001/shots/`. Ones that several scenes
-use go in the project's `shots/`.
+use go in the project's `global/shots/`.
 
 ## 4. Frame the views
 
@@ -225,7 +225,7 @@ cutaway link ds0001 https://youtu.be/aBcDeFgHiJk
 ## 10. Keep what can't be made again
 
 Back up the project's folder, or keep it in git without `shots/` and `render/`.
-`voices/` and `lines/` matter most: generating them again gives a different
+`global/voices/` and `lines/` matter most: generating them again gives a different
 reading. The cache never needs keeping:
 
 ```sh

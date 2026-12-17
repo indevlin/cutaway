@@ -9,7 +9,7 @@ from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import QListView, QListWidget, QListWidgetItem, QStackedWidget, QVBoxLayout, QWidget
 
-from .. import characters, files
+from .. import characters, files, layout
 from ..director import clock
 from ..model import IMAGES, read_yaml
 from . import threads
@@ -102,10 +102,11 @@ class FilePage(QWidget):
         for b, on in ((self.frame_btn, what == 'picture' and self.window_.scene is not None and (path.parent.name == 'shots' or path.parent.parent.name == 'looks')), (self.add_btn, what == 'folder'), (self.play_btn, what in ('film', 'sound')), (self.open_btn, what not in ('film', 'sound', 'text')), (self.copy_btn, what != 'folder')):
             b.setVisible(on)
         self.rename_btn.setEnabled(not stuck)
+        self.delete_btn.setEnabled(not layout.section(path))
         self.rename_btn.setToolTip(stuck)
         self.open_btn.setText('Show the folder' if what == 'folder' else 'Open')
         used = files.uses(path) if what != 'folder' else []
-        self.said.setText(f'Used by {", ".join(used)}.' if used else 'Nothing uses it.' if what == 'picture' and path.parent.name == 'shots' else '')
+        self.said.setText(f'Used by {", ".join(used)}.' if used else 'Nothing uses it.' if what == 'picture' and path.parent.name == 'shots' else layout.ABOUT.get(path.name, '') if what == 'folder' and stuck and path.parent.name != 'scenes' and files.scene_of(path) is None and path.parent.parent.name != 'characters' else '')
         about = [files.size(path)] if path.is_file() else [f'{files.below(path)} files']
         if what == 'text':
             self.body.setCurrentWidget(self.text)

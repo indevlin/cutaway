@@ -87,7 +87,7 @@ def test_projects_and_scenes_by_name(tmp_path, monkeypatch, capsys):
     assert main(['config', 'set', 'root', str(root)]) == 0
     assert main(['new', 'show/ep1', 'One: "quoted"']) == 0
     show = root / 'projects' / 'show'
-    assert (show / 'voices' / 'host' / 'voice.yaml').is_file() and (show / 'scenes' / 'ep1' / 'shots').is_dir()
+    assert (show / 'global' / 'voices' / 'host' / 'voice.yaml').is_file() and (show / 'scenes' / 'ep1' / 'shots').is_dir()
     assert load(show / 'scenes' / 'ep1').title == 'One: "quoted"'
     for name in ('ep1', 'show/ep1', str(show / 'scenes' / 'ep1')):
         assert main(['plan', name]) == 0
@@ -105,14 +105,14 @@ def test_projects_and_scenes_by_name(tmp_path, monkeypatch, capsys):
 
 def test_shared_voices(studio, tmp_path, monkeypatch, capsys):
     ep = studio(PART)
-    assert ep.voice('ada') == ep.project_dir / 'voices' / 'ada'
+    assert ep.voice('ada') == ep.project_dir / 'global' / 'voices' / 'ada'
     config.store('root', str(tmp_path / 'work'))
     shared = tmp_path / 'work' / 'voices' / 'ada'
     shared.mkdir(parents=True)
     (shared / 'voice.yaml').write_text('description: Anyone.\n')
     assert ep.voice('ada') == shared
     assert voices.auditions(voices.Voice(shared), 'calm') == config.cache() / 'voices' / 'ada' / 'calm'
-    own = ep.project_dir / 'voices' / 'ada'
+    own = ep.project_dir / 'global' / 'voices' / 'ada'
     own.mkdir(parents=True)
     (own / 'voice.yaml').write_text('description: Ours.\n')
     assert ep.voice('ada') == own

@@ -82,7 +82,7 @@ def test_a_scene_can_change_a_card_or_replace_it(show):
 
 def test_styles_of_your_own(show, tmp_path, capsys):
     assert main(['card', 'copy', 'plain', 'loud']) == 0
-    mine = show.project_dir / 'styles' / 'loud.yaml'
+    mine = show.project_dir / 'global' / 'styles' / 'loud.yaml'
     mine.write_text('about: Loud.\nvars: {ground: "#ff0000", word: "{title}"}\nlayers:\n  - {fill: $ground}\n  - {text: "$word!", at: [50, 50], size: 200, case: upper}\n')
     assert main(['card', 'copy', 'plain', 'loud']) == 1
     assert main(['card', 'copy', 'strip', 'quiet', '--shared']) == 0 and (tmp_path / 'work' / 'styles' / 'quiet.yaml').is_file()
@@ -130,7 +130,7 @@ def test_a_frozen_card_is_the_same_everywhere(show, capsys):
     show.path.write_text(text)
     assert main(['render', 'ep1', '--draft', '--jobs', '1']) == 0
     assert main(['card', 'thaw', 'series']) == 0 and load(show.path).parts[0].length == 9
-    assert not list((show.project_dir / 'cards').iterdir())
+    assert not list((show.project_dir / 'global' / 'cards').iterdir())
 
 
 def test_looking_at_cards(show, tmp_path):
@@ -148,7 +148,7 @@ def test_scenes_from_templates(show):
         (scene / name / 'x').write_text('x')
     assert main(['new', 'ep2', 'Plain']) == 0 and load(folder / 'scenes' / 'ep2').parts[-1].name == 'first'
     assert main(['template', 'save', 'ep1']) == 0 and main(['template', 'save', 'ep2', 'empty']) == 0
-    saved = folder / 'templates' / 'default'
+    saved = folder / 'global' / 'templates' / 'default'
     assert sorted(p.name for p in saved.iterdir()) == ['masks', 'scene.yaml']
     (saved / 'scene.yaml').write_text('# mine\n' + (saved / 'scene.yaml').read_text())
     assert main(['new', 'ep3', 'It\'s "three": a tale']) == 0
@@ -169,5 +169,5 @@ def test_a_new_project_works_as_it_is(tmp_path, monkeypatch):
     assert main(['new', 'fresh/one', 'First: light']) == 0
     ep = load(tmp_path / 'films' / 'projects' / 'fresh' / 'scenes' / 'one')
     assert still(ep, timeline(ep), 2).max() > 150 and still(ep, timeline(ep), 7).max() > 150
-    assert (ep.project_dir / 'templates' / 'default' / 'scene.yaml').is_file()
+    assert (ep.project_dir / 'global' / 'templates' / 'default' / 'scene.yaml').is_file()
     assert json.loads(json.dumps(ep.option('opening'))) == ['series', 'scene']
