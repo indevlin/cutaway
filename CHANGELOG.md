@@ -4,7 +4,7 @@ Last updated: 20261216
 
 ---
 
-## Unreleased
+## Released in 20261216
 
 ### Added: every file in the window
 - The left of the window is a tree of each project's scenes, folders and files. Pictures, films and text are shown, and text can be edited.
@@ -17,8 +17,6 @@ Last updated: 20261216
 ### Changed: one binary
 - `scripts/build.sh`, and `build.ps1` on Windows, build one binary with the commands, the terminal interface and the window. It's put in `dist/` with an archive and checksums. `--install` puts it in `~/.local/bin`.
 - This replaces `scripts/install.sh`. The Python environment it made, `~/.local/share/cutaway/app`, is no longer used by Cutaway.
-
-## Released in 20261216
 
 ### Added: targets
 - `targets:` in project.yaml or scene.yaml says what a film is for: `youtube`, `shorts`, `reels`, `tiktok`, `feed`, `square`, `twitch`, `web`, or a shape of your own. `render --all` makes one film for each.
