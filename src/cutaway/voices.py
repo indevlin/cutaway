@@ -53,7 +53,7 @@ def run_worker(task: str, jobs: list[dict], size: str = SIZE) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix=f'{SLUG}-') as d:
         order, result = Path(d) / 'jobs.json', Path(d) / 'results.json'
         order.write_text(json.dumps({'task': task, 'size': size, 'jobs': jobs}), encoding='utf-8')
-        p = subprocess.run([str(py), str(WORKER), str(order), str(result)], stdout=subprocess.DEVNULL, env=worker_env())
+        p = subprocess.run([str(py), str(WORKER), str(order), str(result)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, env=worker_env())
         done = json.loads(result.read_text(encoding='utf-8')) if result.is_file() else []
         if p.returncode or len(done) < len(jobs):
             raise VoiceError(f'the voice model stopped after {len(done)} of {len(jobs)} (exit {p.returncode}); its message is above')
@@ -184,18 +184,21 @@ def own_recording(ep: Scene, line: Line) -> Optional[Path]:
     return None
 
 
-def lookup(ep: Scene, scratch: bool = False) -> Callable[[Line], Optional[tuple[str, float]]]:
-    lengths: dict[Path, float] = {}
+#: Seconds of speech in each recording read so far, by path and when it was written.
+LENGTHS: dict[tuple[str, int], float] = {}
 
+
+def lookup(ep: Scene, scratch: bool = False) -> Callable[[Line], Optional[tuple[str, float]]]:
     def find(line: Line) -> Optional[tuple[str, float]]:
         path = own_recording(ep, line) or line_path(ep, line)
         if path is None or not path.is_file():
             path = scratch_path(ep, line) if scratch else None
         if path is None or not path.is_file():
             return None
-        if path not in lengths:
-            lengths[path] = len(trim(load(path).mean(axis=1))) / SR
-        return str(path), lengths[path]
+        key = (str(path), path.stat().st_mtime_ns)
+        if key not in LENGTHS:
+            LENGTHS[key] = len(trim(load(path).mean(axis=1))) / SR
+        return str(path), LENGTHS[key]
 
     return find
 
@@ -271,6 +274,6 @@ def make_scratch(ep: Scene) -> int:
         if out.is_file():
             continue
         out.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['espeak-ng', '-v', ep.person(line.who).scratch, '-s', '165', '-w', str(out), '--', spoken_text(ep, line)], check=True, capture_output=True)
+        subprocess.run(['espeak-ng', '-v', ep.person(line.who).scratch, '-s', '165', '-w', str(out), '--', spoken_text(ep, line)], check=True, stdin=subprocess.DEVNULL, capture_output=True)
         made += 1
     return made

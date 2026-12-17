@@ -32,7 +32,7 @@ def setup(ep: Scene, scale: float, ends: dict[str, float]) -> None:
 
 def video(path: Path, size: tuple[int, int], fps: int, quality: int, preset: str) -> list[str]:
     tags = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', str(fps * 512)]
-    return ['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{size[0]}x{size[1]}', '-r', str(fps), '-i', '-',
+    return ['ffmpeg', '-nostdin', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{size[0]}x{size[1]}', '-r', str(fps), '-i', '-',
             '-vf', 'scale=flags=bicubic+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', preset, '-crf', str(quality), '-pix_fmt', 'yuv420p', *tags, str(path)]
 
 
@@ -146,9 +146,9 @@ def render(ep: Scene, tl: Timeline, out: Path, draft: bool = False, log: Callabl
     listing.write_text(''.join("file '{}'\n".format(str(f).replace("'", "'\\''")) for f in files), encoding='utf-8')
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f'part-{out.name}')
-    cmd = ['ffmpeg', '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(listing), '-i', str(wav), '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+    cmd = ['ffmpeg', '-nostdin', '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(listing), '-i', str(wav), '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
            '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(tmp)]
-    p = subprocess.run(cmd, capture_output=True, text=True)
+    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if p.returncode:
         raise SceneError(f'ffmpeg could not join the cuts: {p.stderr.strip()[-300:]}')
     tmp.replace(out)

@@ -1,6 +1,10 @@
 import json
+import os
 import shutil
 import subprocess
+import sys
+import wave
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -265,3 +269,26 @@ def test_scratch_voices(studio):
     assert voices.make_scratch(ep) == 4 and voices.make_scratch(ep) == 0
     assert all(s.voice for s in timeline(ep, voices.lookup(ep, scratch=True)).spoken)
     assert not any(s.voice for s in timeline(ep, voices.lookup(ep)).spoken)
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='no terminals to own')
+def test_sound_is_read_in_the_background_of_a_terminal(tmp_path):
+    '''As in `cutaway gui &`: a program that asks the terminal for its keyboard there is stopped for good.'''
+    import pty
+
+    wav = tmp_path / 'a.wav'
+    with wave.open(str(wav), 'wb') as w:
+        w.setparams((1, 2, 24000, 0, 'NONE', ''))
+        w.writeframes(b'\1\2' * 24000)
+    src = Path(sound.__file__).resolve().parent.parent
+    inner = f'import sys; sys.path.insert(0, {str(src)!r}); from pathlib import Path; from cutaway import sound; sound.load(Path({str(wav)!r}))'
+    outer = (
+        'import os, signal, subprocess, sys\n'
+        f'p = subprocess.Popen([sys.executable, "-c", {inner!r}], process_group=0)\n'
+        'try:\n    code = p.wait(20)\n'
+        'except subprocess.TimeoutExpired:\n    os.killpg(p.pid, signal.SIGKILL); code = 99\n'
+        'sys.exit(code)\n'
+    )
+    script = tmp_path / 'outer.py'
+    script.write_text(outer)
+    assert os.waitstatus_to_exitcode(pty.spawn([sys.executable, str(script)], lambda fd: os.read(fd, 1024), lambda fd: b'')) == 0

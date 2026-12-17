@@ -17,6 +17,8 @@ Last updated: 20261216
 - Every project has a `resources/` folder for notes and reference material. Projects made before get it with their next scene.
 
 ### Fixed
+- The window hung for good on a scene with speech when Cutaway was started in the background of a terminal. ffmpeg asked that terminal for its keyboard and was stopped.
+- Speech is measured once, not at every refresh.
 - The window froze after making a scene, and each time it got the focus, for as long as it took to read every picture again. Pictures are read once, in the background, and nothing is read again unless a file changed.
 
 ### Changed

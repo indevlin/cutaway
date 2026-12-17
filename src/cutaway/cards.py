@@ -118,9 +118,9 @@ class Clip:
         if self.proc is None or n != self.next:
             self.close()
             w, h = self.size
-            cmd = ['ffmpeg', '-v', 'error', '-ss', f'{n / self.fps:.5f}', '-i', str(self.path), '-vf',
+            cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-ss', f'{n / self.fps:.5f}', '-i', str(self.path), '-vf',
                    f'scale={w}:{h}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix=bt709:in_range=tv', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-']
-            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         data = self.proc.stdout.read(self.size[0] * self.size[1] * 3)
         self.next = n + 1
         if len(data) == self.size[0] * self.size[1] * 3:

@@ -336,7 +336,7 @@ SOUNDS: dict[str, Callable[[], np.ndarray]] = {
 
 def load(path: Path) -> np.ndarray:
     '''Any audio file, as mono or stereo at the mix rate.'''
-    p = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True)
+    p = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], stdin=subprocess.DEVNULL, capture_output=True)
     if p.returncode:
         raise SceneError(f'{path}: {p.stderr.decode(errors="replace").strip().splitlines()[-1:] or "ffmpeg could not read it"}')
     return np.frombuffer(p.stdout, '<f4').reshape(-1, 2).astype(np.float64)
@@ -432,7 +432,7 @@ def mix(ep: Scene, tl: Timeline) -> np.ndarray:
 
 def loudness(x: np.ndarray) -> float:
     '''Integrated loudness in LUFS.'''
-    cmd = ['ffmpeg', '-hide_banner', '-nostats', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-af', 'loudnorm=print_format=json', '-f', 'null', '-']
+    cmd = ['ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-af', 'loudnorm=print_format=json', '-f', 'null', '-']
     p = subprocess.run(cmd, input=x.astype('<f4').tobytes(), capture_output=True)
     found = re.search(rb'\{[^{}]*"input_i"[^{}]*\}', p.stderr)
     try:
