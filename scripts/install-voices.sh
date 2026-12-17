@@ -19,7 +19,7 @@ esac
 command -v uv >/dev/null || { echo 'uv not found' >&2; exit 1; }
 CUTAWAY=$(command -v cutaway || true)
 [ -n "$CUTAWAY" ] || CUTAWAY="$HOME/.local/bin/cutaway"
-[ -x "$CUTAWAY" ] || { echo 'cutaway not found; run scripts/install.sh first' >&2; exit 1; }
+[ -x "$CUTAWAY" ] || { echo 'cutaway not found; run scripts/build.sh --install first' >&2; exit 1; }
 ENV=$("$CUTAWAY" config get home)/voice
 HF_HOME=$("$CUTAWAY" config get models)
 export HF_HOME

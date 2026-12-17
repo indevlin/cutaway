@@ -1,146 +1,37 @@
-'''Cutaway's window: projects and scenes on the left, the open one on the right.'''
+'''Cutaway's window: projects, scenes and their files on the left, the open one on the right.'''
 
 from __future__ import annotations
 
+import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QImage, QKeySequence, QPixmap, QTextCursor
+from PySide6.QtCore import QEvent, QFileSystemWatcher, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QScrollArea,
-    QSizePolicy, QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .. import NAME, __version__, cardshop, checks, config, edit, publish, render, targets, voices
+from .. import NAME, __version__, cardshop, checks, config, edit, files, publish, render, targets, voices
 from ..config import ConfigError
 from ..director import clock, plain, timeline
 from ..helpdocs import book
 from ..model import Scene, SceneError, frozen_note, load, read_yaml
-from ..styles import StyleError
 from . import threads
+from .filepage import GLYPHS, FilePage, kind
 from .framing import Framing
 from .jobs import Jobs
-from .style import icon, start
-from .widgets import ask, button, card, confirm, hbox, label, mono, warn
-
-ERRORS = (SceneError, StyleError, ConfigError, targets.TargetError, voices.VoiceError, OSError)
-
+from .style import start
+from .tree import Row, Tree
+from .widgets import ERRORS, Picture, Script, ask, button, card, confirm, discard, hbox, label, mono, warn
 
 def pixmap(im) -> QPixmap:
     '''An OpenCV picture.'''
     h, w = im.shape[:2]
     return QPixmap.fromImage(QImage(im[:, :, :3].tobytes(), w, h, w * 3, QImage.Format_BGR888))
-
-
-class Picture(QLabel):
-    '''A picture fitted to the room there is.'''
-
-    def __init__(self, text: str = ''):
-        super().__init__(text)
-        self.whole = QPixmap()
-        self.setAlignment(Qt.AlignCenter)
-        self.setMinimumSize(320, 200)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-
-    def put(self, pm: QPixmap) -> None:
-        self.whole = pm
-        self.fit()
-
-    def fit(self) -> None:
-        if not self.whole.isNull():
-            self.setPixmap(self.whole.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
-
-    def resizeEvent(self, e) -> None:  # noqa: N802
-        super().resizeEvent(e)
-        self.fit()
-
-
-class Script(QWidget):
-    '''A YAML file as text, checked each time it is saved.'''
-
-    def __init__(self, window, reader):
-        super().__init__()
-        self.window_, self.reader = window, reader
-        self.path: Optional[Path] = None
-        self.read_at = 0.0
-        self.text = mono(QPlainTextEdit())
-        self.text.textChanged.connect(self.typed)
-        self.said = label('', 'hint', True)
-        self.save_btn = button('Save', 'save', 'primary', 'Ctrl+S', on_click=self.save)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 8, 0, 0)
-        lay.addWidget(self.text, 1)
-        row = hbox(button('Open in your editor', 'edit', on_click=self.outside))
-        row.addWidget(self.said, 1)
-        row.addWidget(self.save_btn)
-        lay.addLayout(row)
-
-    @property
-    def dirty(self) -> bool:
-        return self.text.document().isModified()
-
-    def open(self, path: Path, force: bool = False) -> None:
-        if self.path == path and self.dirty and not force:
-            return
-        at = self.text.textCursor().position() if path == self.path else 0
-        scroll = self.text.verticalScrollBar().value() if path == self.path else 0
-        self.path = path
-        self.read_at = path.stat().st_mtime
-        self.text.setPlainText(path.read_text(encoding='utf-8'))
-        self.text.document().setModified(False)
-        cursor = self.text.textCursor()
-        cursor.setPosition(min(at, self.text.document().characterCount() - 1))
-        self.text.setTextCursor(cursor)
-        self.text.verticalScrollBar().setValue(scroll)
-        self.check()
-
-    def typed(self) -> None:
-        self.save_btn.setEnabled(self.dirty)
-        if self.dirty:
-            self.say('Unsaved changes')
-
-    def say(self, text: str, bad: bool = False) -> None:
-        self.said.setText(text)
-        self.said.setProperty('role', 'bad' if bad else 'hint')
-        self.said.style().polish(self.said)
-
-    def check(self) -> bool:
-        self.save_btn.setEnabled(self.dirty)
-        try:
-            self.reader(self.path)
-        except ERRORS as exc:
-            self.say(str(exc).removeprefix(f'{self.path}: '), True)
-            return False
-        self.say('Nothing wrong with what it says')
-        return True
-
-    def save(self) -> None:
-        if self.path is None or not self.dirty:
-            return
-        if self.path.stat().st_mtime != self.read_at and not confirm(self, 'Changed elsewhere', f'{self.path.name} was changed outside this window. Save over that?', 'Save over it'):
-            return
-        self.path.write_text(self.text.toPlainText(), encoding='utf-8')
-        self.read_at = self.path.stat().st_mtime
-        self.text.document().setModified(False)
-        self.check()
-        self.window_.reread()
-
-    def outside(self) -> None:
-        if self.path and self.window_.settle():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path)))
-
-    def find(self, words: str) -> None:
-        '''Puts the cursor at a line that has these words.'''
-        text = self.text.toPlainText()
-        n = text.find(words)
-        if n >= 0:
-            cursor = self.text.textCursor()
-            cursor.setPosition(n)
-            cursor.movePosition(QTextCursor.EndOfLine, QTextCursor.KeepAnchor)
-            self.text.setTextCursor(cursor)
-            self.text.centerCursor()
 
 
 class Preview(QWidget):
@@ -578,7 +469,9 @@ class MainWindow(QMainWindow):
         self.jobs.changed.connect(self.working)
         self.project: Optional[Path] = None
         self.scene: Optional[Path] = None
+        self.file: Optional[Path] = None  # when a file or folder is shown, and not the scene itself
         self.ep: Optional[Scene] = None
+        self.shown: tuple = ()
         self.help_window = None
         self.watcher = QFileSystemWatcher(self)
         self.settling = QTimer(self)
@@ -588,14 +481,19 @@ class MainWindow(QMainWindow):
         for signal in (self.watcher.fileChanged, self.watcher.directoryChanged):
             signal.connect(lambda _: self.settling.start())
 
-        self.tree = QTreeWidget()
-        self.tree.setHeaderHidden(True)
-        self.tree.setIndentation(16)
-        self.tree.currentItemChanged.connect(lambda item, was: self.picked(item, was))
+        self.tree = Tree()
+        self.tree.picked.connect(self.picked)
+        self.tree.dropped.connect(self.drop)
+        self.tree.brought.connect(lambda given, where: self.bring([Path(g) for g in given], Path(where)))
+        self.tree.rename.connect(self.rename)
+        self.tree.remove.connect(self.delete)
+        self.tree.can_drop = self.can_drop
+        self.tree.menu_for = self.menu_for
         side = QWidget()
         side.setObjectName('side')
-        side.setFixedWidth(240)
+        side.setMinimumWidth(200)
         sl = QVBoxLayout(side)
+        sl.setContentsMargins(6, 10, 6, 10)
         sl.addWidget(self.tree, 1)
         sl.addWidget(button('New scene…', 'plus', on_click=self.new_scene))
 
@@ -648,6 +546,8 @@ class MainWindow(QMainWindow):
         self.body = QStackedWidget()
         self.body.addWidget(self.scene_tabs)
         self.body.addWidget(self.project_tabs)
+        self.file_page = FilePage(self)
+        self.body.addWidget(self.file_page)
         self.log = mono(QPlainTextEdit())
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(4000)
@@ -676,9 +576,15 @@ class MainWindow(QMainWindow):
         page.setObjectName('page')
         pl = QHBoxLayout(page)
         pl.setContentsMargins(0, 0, 0, 0)
-        pl.setSpacing(0)
-        pl.addWidget(side)
-        pl.addWidget(self.pages, 1)
+        panes = QSplitter()
+        panes.setObjectName('panes')
+        panes.setHandleWidth(1)
+        panes.setChildrenCollapsible(False)
+        panes.addWidget(side)
+        panes.addWidget(self.pages)
+        panes.setStretchFactor(1, 1)
+        panes.setSizes([270, 1090])
+        pl.addWidget(panes)
         self.setCentralWidget(page)
         self.build_menus()
         self.fill_tree()
@@ -713,7 +619,8 @@ class MainWindow(QMainWindow):
 
         menu('&File', (
             ('New scene…', 'Ctrl+N', self.new_scene), ('Folder for projects…', '', self.choose_root), None,
-            ('Save', 'Ctrl+S', self.save), ('Show the folder', '', lambda: self.show_folder(self.scene or self.project)), None, ('Quit', 'Ctrl+Q', self.close)))
+            ('Save', 'Ctrl+S', self.save), ('Add files…', 'Ctrl+I', lambda: self.project and self.add_files(self.file if self.file and self.file.is_dir() else self.scene or self.project)),
+            ('Show the folder', '', lambda: self.show_folder(self.scene or self.project)), None, ('Quit', 'Ctrl+Q', self.close)))
         menu('&Scene', (
             ('Check', 'Ctrl+K', self.check, 1), ('Speak the lines', 'Ctrl+L', self.speak, 1), ('Render a draft', 'Ctrl+D', self.draft, 1), ('Render', 'Ctrl+R', self.render, 1),
             ('Render every target', 'Ctrl+Shift+R', self.render_all, 1), None, ('Targets…', 'Ctrl+T', self.choose_targets, 1),
@@ -740,53 +647,84 @@ class MainWindow(QMainWindow):
 
     # ── projects and scenes ──────────────────────────────────────────────────────────────
 
+    def rows(self) -> list[Row]:
+        root = config.projects()
+        found = sorted((p.parent for p in root.glob('*/project.yaml')), key=lambda p: files.natural(p.name))
+        out = []
+
+        def under(folder: Path, parent: Path) -> None:
+            for p in files.listed(folder):
+                what = kind(p)
+                inside = files.listed(p) if what == 'folder' else []
+                out.append(Row(
+                    str(p), p.name, note=str(len(inside) or '') if what == 'folder' else '', glyph=GLYPHS[what], parent=str(parent), folder=what == 'folder',
+                    dim=what == 'folder' and not inside, moves=not files.fixed(p)))
+                if what == 'folder':
+                    under(p, p)
+
+        for project in found:
+            out.append(Row(str(project), project.name, glyph='folder', folder=True, strong=True, open=len(found) < 6 or project == self.project, tip=str(project)))
+            for scene in sorted((p.parent for p in project.glob('scenes/*/scene.yaml')), key=lambda p: files.natural(p.name)):
+                title = files.title_of(scene)
+                out.append(Row(str(scene), scene.name, note=title if title != scene.name else '', glyph='video', parent=str(project), tip=title))
+                under(scene, scene)
+            for p in files.listed(project):
+                if p.name != 'scenes':
+                    inside = files.listed(p) if p.is_dir() else []
+                    out.append(Row(
+                        str(p), p.name, note=str(len(inside) or ''), glyph=GLYPHS[kind(p)], parent=str(project), folder=p.is_dir(), dim=p.is_dir() and not inside, moves=not files.fixed(p)))
+                    if p.is_dir():
+                        under(p, p)
+        return out
+
     def fill_tree(self) -> None:
-        keep = self.scene or self.project
-        self.tree.blockSignals(True)
-        self.tree.clear()
         try:
-            root = config.projects()
-            self.hello.setText(f'Projects are in {root}.')
-            found = sorted(p.parent for p in root.glob('*/project.yaml'))
+            rows = self.rows()
+            self.hello.setText(f'Projects are in {config.projects()}.')
         except ConfigError:
             self.hello.setText('Choose a folder to keep projects and voices in. An empty one will do.')
-            found = []
-        select = None
-        for project in found:
-            top = QTreeWidgetItem([project.name])
-            top.setIcon(0, icon('folder'))
-            top.setData(0, Qt.UserRole, (str(project), ''))
-            self.tree.addTopLevelItem(top)
-            select = top if project == keep else select
-            for p in sorted(project.glob('scenes/*/scene.yaml')):
-                item = QTreeWidgetItem([p.parent.name])
-                item.setIcon(0, icon('video'))
-                item.setData(0, Qt.UserRole, (str(project), str(p.parent)))
-                top.addChild(item)
-                select = item if p.parent == keep else select
-            top.setExpanded(len(found) < 6 or project == self.project)
-        self.tree.blockSignals(False)
-        if select:
-            self.tree.setCurrentItem(select)
-        elif not found:
+            rows = []
+        self.shown = tuple((r.key, r.note) for r in rows)
+        keep = next((str(p) for p in (self.file, self.scene, self.project) if p and p.exists()), '')
+        self.tree.fill(rows, keep)
+        if not rows:
             self.pages.setCurrentIndex(0)
+        elif keep in self.tree.nodes:
+            at = Path(keep)
+            if at != (self.file or self.scene or self.project) or self.pages.currentIndex() == 0:
+                self.go_to(at)
 
-    def picked(self, item, was) -> None:
-        if item is None:
-            return
+    def refill(self) -> None:
+        '''Fills the tree again if a file came, went or changed its name.'''
+        try:
+            now = tuple((r.key, r.note) for r in self.rows())
+        except ConfigError:
+            now = ()
+        if now != self.shown:
+            self.fill_tree()
+
+    def picked(self, key: str) -> None:
         if not self.settle():
-            QTimer.singleShot(0, self, lambda: (self.tree.blockSignals(True), self.tree.setCurrentItem(was), self.tree.blockSignals(False)))
+            QTimer.singleShot(0, self, lambda: self.tree.mark(str(self.file or self.scene or self.project)))
             return
-        project, scene = item.data(0, Qt.UserRole)
-        self.open(Path(project), Path(scene) if scene else None)
+        self.go_to(Path(key))
 
-    def open(self, project: Path, scene: Optional[Path] = None) -> None:
+    def go_to(self, path: Path) -> None:
+        '''Opens a project, a scene, or one of their files.'''
+        path = path.parent if path.name in files.OWN else path
+        project, scene = files.project_of(path), files.scene_of(path)
+        if project:
+            self.open(project, scene, None if path in (project, scene) else path)
+
+    def open(self, project: Path, scene: Optional[Path] = None, file: Optional[Path] = None) -> None:
         fresh = (project, scene) != (self.project, self.scene)
-        self.project, self.scene = project, scene
-        self.select(project, scene)
+        self.project, self.scene, self.file = project, scene, file
+        if str(file or scene or project) not in self.tree.nodes:
+            self.fill_tree()
+        self.tree.mark(str(file or scene or project))
         self.pages.setCurrentIndex(1)
-        self.bar.setVisible(scene is not None)
-        self.body.setCurrentIndex(0 if scene else 1)
+        self.bar.setVisible(scene is not None and file is None)
+        self.body.setCurrentIndex(2 if file else 0 if scene else 1)
         if scene is None:
             self.ep = None
         if fresh:
@@ -795,20 +733,154 @@ class MainWindow(QMainWindow):
             self.target.blockSignals(False)
             if scene:
                 self.script.path = None
-        if self.watcher.files() or self.watcher.directories():
-            self.watcher.removePaths([*self.watcher.files(), *self.watcher.directories()])
-        self.watcher.addPaths([str(p) for p in (project / 'project.yaml', *((scene / 'scene.yaml', scene / 'shots', scene / 'render') if scene else ())) if p.exists()])
+        self.watch()
         self.reread()
 
-    def select(self, project: Path, scene: Optional[Path]) -> None:
-        '''Marks it in the tree.'''
-        wanted = (str(project), str(scene or ''))
-        tops = [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
-        for item in [*tops, *(t.child(i) for t in tops for i in range(t.childCount()))]:
-            if tuple(item.data(0, Qt.UserRole)) == wanted and item is not self.tree.currentItem():
-                self.tree.blockSignals(True)
-                self.tree.setCurrentItem(item)
-                self.tree.blockSignals(False)
+    def watch(self) -> None:
+        was = [*self.watcher.files(), *self.watcher.directories()]
+        if was:
+            self.watcher.removePaths(was)
+        there = [self.project.parent, self.project, self.project / 'project.yaml', self.project / 'scenes']
+        there += [p for p in (self.project / 'shots', self.project / 'art') if p.is_dir()]
+        if self.scene:
+            there += [self.scene, self.scene / 'scene.yaml', *(p for p in self.scene.iterdir() if p.is_dir())] if self.scene.is_dir() else []
+        if self.file:
+            there += [self.file, self.file.parent]
+        self.watcher.addPaths([str(p) for p in dict.fromkeys(there) if p.exists()])
+
+    # ── files ────────────────────────────────────────────────────────────────────────────
+
+    def menu_for(self, key: str) -> list:
+        if not key:
+            return [('New scene…', 'plus', self.new_scene)]
+        path = Path(key)
+        project, scene = files.project_of(path), files.scene_of(path)
+        folder = path if path.is_dir() else path.parent
+        stuck = bool(files.fixed(path))
+        out: list = []
+        if path == project:
+            out += [('New scene…', 'plus', self.new_scene), None]
+        if path == scene:
+            out += [('Draft', 'play', self.draft), ('Render', 'video', self.render), ('Copy as a new scene…', 'copy', lambda: self.copy(key)), None]
+        out += [(f'Add files to {folder.name}…', 'image', lambda: self.add_files(folder)), ('New folder…', 'folder', lambda: self.new_folder(folder)), None, ('Rename…', 'edit', lambda: self.rename(key), stuck)]
+        if path.is_file():
+            out += [('Make a copy', 'copy', lambda: self.copy(key)), ('Open', 'link', lambda: self.open_file(path))]
+        return out + [('Show the folder', 'folder-open', lambda: self.show_folder(folder)), None, ('Delete…', 'trash', lambda: self.delete(key))]
+
+    def can_drop(self, what: str, where: str) -> bool:
+        if not what or not where:
+            return False
+        path, to = Path(what), self.lands(Path(what), Path(where))
+        return not files.fixed(path) and path not in (files.project_of(path), files.scene_of(path)) and to != path.parent and path != to and path not in to.parents and files.project_of(to) == files.project_of(path) and not files.fixed(to / path.name)
+
+    @staticmethod
+    def lands(what: Path, where: Path) -> Path:
+        return files.home_for(what, where if where.is_dir() else where.parent)
+
+    def change(self, title: str, fn) -> Optional[Path]:
+        '''Does something to a file, then shows where it is now.'''
+        if not self.settle():
+            return None
+        if self.jobs.busy:
+            warn(self, title, f'Wait for “{self.jobs.title}” to finish first.')
+            return None
+        for w in (self.script, self.project_script, self.file_page.text):
+            w.path = None
+        try:
+            return fn()
+        except ERRORS as exc:
+            warn(self, title, str(exc))
+            return None
+        finally:
+            self.refill()
+
+    def drop(self, what: str, where: str) -> None:
+        path = Path(what)
+        if new := self.change('Not moved', lambda: files.move(path, self.lands(path, Path(where)))):
+            self.go_to(new)
+        else:
+            self.go_to(path)
+
+    def bring(self, given: list[Path], where: Path) -> None:
+        folder = where if where.is_dir() else where.parent
+        got = self.change('Not added', lambda: files.add(given, folder, self.say)) or []
+        if got:
+            self.go_to(got[0] if len(got) == 1 else got[0].parent)
+        self.reread()
+
+    def add_files(self, folder: Path) -> None:
+        given, _ = QFileDialog.getOpenFileNames(self, f'Files to copy into {folder.name}', str(Path.home()))
+        if given:
+            self.bring([Path(g) for g in given], folder)
+
+    def new_folder(self, above: Path) -> None:
+        name = QLineEdit()
+        if ask(self, 'New folder', [('Name', name, f'In {above.name}')], 'Make it'):
+            def make() -> Path:
+                path = above / files.good_name(name.text())
+                path.mkdir()
+                return path
+
+            if new := self.change('Not made', make):
+                self.go_to(new)
+
+    def rename(self, key: str) -> None:
+        path = Path(key)
+        if why := files.fixed(path):
+            warn(self, 'It keeps its name', why)
+            return
+        scene, project = path == files.scene_of(path), path == files.project_of(path)
+        hint = 'Its films and everything made from it are renamed too. A website that already shows it knows it by its old name.' if scene else 'Commands and websites that use it know it by its old name.' if project else 'What uses it is changed to match.'
+        name = QLineEdit(path.name)
+        name.setSelection(0, len(path.stem) if path.is_file() else len(path.name))
+        if ask(self, f'Rename {path.name}', [('Name', name, hint)], 'Rename') and name.text().strip() != path.name:
+            self.go_to(self.change('Not renamed', lambda: files.rename(path, name.text())) or path)
+
+    def copy(self, key: str) -> None:
+        path = Path(key)
+        if path != files.scene_of(path):
+            if new := self.change('Not copied', lambda: files.copy(path)):
+                self.go_to(new)
+            return
+        name, title = QLineEdit(files.free(path).name), QLineEdit(files.title_of(path))
+        if ask(self, f'Copy {path.name}', [('Scene', name, 'Its pictures and speech are copied, and its films are not'), ('Title', title, '')], 'Copy'):
+            def make() -> Path:
+                number = 1 + max((int(read_yaml_or(p).get('number', 0)) for p in path.parent.glob('*/scene.yaml')), default=0)
+                new = files.copy(path, name.text())
+                text = cardshop.set_top((new / 'scene.yaml').read_text(encoding='utf-8'), 'number', str(number))
+                (new / 'scene.yaml').write_text(cardshop.set_top(text, 'title', json.dumps(title.text().strip() or new.name, ensure_ascii=False)), encoding='utf-8')
+                return new
+
+            if new := self.change('Not copied', make):
+                self.go_to(new)
+
+    def delete(self, key: str) -> None:
+        path = Path(key)
+        used = files.uses(path) if path not in (files.scene_of(path), files.project_of(path)) else []
+        what = f'Delete {path.name}' + (f' and the {files.below(path)} files in it' if path.is_dir() else '') + '?' + (f' {", ".join(used)} uses it.' if used else '')
+        if not confirm(self, 'Delete', what, 'Delete'):
+            return
+        above = files.scene_of(path.parent) or files.project_of(path.parent)
+
+        def gone() -> Optional[Path]:
+            if not discard(path):
+                if not confirm(self, 'Delete for good?', f'There is no wastebasket for {path.name}. Delete it for good?', 'Delete for good'):
+                    return None
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+            if path == self.project:
+                self.project = self.scene = self.file = None
+            else:
+                self.project, self.scene, self.file = files.project_of(above), files.scene_of(above), None if above in (files.project_of(above), files.scene_of(above)) else above
+            return above
+
+        if self.change('Not deleted', gone):
+            self.go_to(above)
+
+    def frame_picture(self, path: Path) -> None:
+        '''Framing, with this picture.'''
+        self.go_to(self.scene)
+        self.scene_tabs.setCurrentWidget(self.framing)
+        self.framing.choose(path)
 
     def target_args(self) -> list[str]:
         return ['--target', self.target.currentData()] if self.target.currentData() else []
@@ -816,6 +888,11 @@ class MainWindow(QMainWindow):
     def reread(self, *_, force: bool = False) -> None:
         '''Shows the files as they are now.'''
         if self.project is None:
+            return
+        if self.file is not None:
+            if self.file.exists():
+                self.title.setText(self.file.name)
+                self.sub.setText(f'{self.file.parent.relative_to(self.project.parent)}   {self.file_page.show_file(self.file)}')
             return
         if self.scene is None:
             self.title.setText(str(read_yaml_or(self.project / 'project.yaml').get('name') or self.project.name))
@@ -868,13 +945,20 @@ class MainWindow(QMainWindow):
             self.draw_board(False)
 
     def changed_outside(self) -> None:
-        if self.scene and self.script.path and self.script.path.is_file() and not self.script.dirty:
+        if self.project is None:
+            return
+        self.refill()
+        if self.project is None:
+            return
+        shown = self.file_page.text if self.file else self.script if self.scene else self.project_script
+        if not shown.dirty:
             self.reread()
-        elif self.scene is None and not self.project_script.dirty:
-            self.reread()
-        if self.project:
-            # an editor that writes a new file in place of the old one is no longer watched
-            self.watcher.addPaths([str(p) for p in (self.project / 'project.yaml', *((self.scene / 'scene.yaml',) if self.scene else ())) if p.exists() and str(p) not in self.watcher.files()])
+        self.watch()  # an editor that writes a new file in place of the old one is no longer watched
+
+    def changeEvent(self, e) -> None:  # noqa: N802
+        super().changeEvent(e)
+        if e.type() == QEvent.ActivationChange and self.isActiveWindow() and hasattr(self, 'pages'):
+            self.settling.start()
 
     @staticmethod
     def read_project(path: Path) -> None:
@@ -886,7 +970,7 @@ class MainWindow(QMainWindow):
 
     def settle(self) -> bool:
         '''Saves or drops what is typed and not saved; False to stay.'''
-        for script in (self.script, self.project_script):
+        for script in (self.script, self.project_script, self.file_page.text):
             if script.path and script.dirty:
                 box = QMessageBox(self)
                 box.setWindowTitle('Unsaved changes')
@@ -906,7 +990,7 @@ class MainWindow(QMainWindow):
         return True
 
     def save(self) -> None:
-        (self.script if self.scene else self.project_script).save()
+        (self.file_page.text if self.file else self.script if self.scene else self.project_script).save()
 
     def show_in_script(self, cut) -> None:
         self.scene_tabs.setCurrentWidget(self.script)
@@ -930,15 +1014,15 @@ class MainWindow(QMainWindow):
         if not where or not scene or '/' in where + scene:
             warn(self, 'Not made', 'It needs a project and a scene, without slashes.')
             return
-        self.scene, self.project = root / where / 'scenes' / scene, root / where
-        self.command('new scene', ['new', f'{where}/{scene}', title.text().strip() or scene], self.fill_tree)
+        made = root / where / 'scenes' / scene
+        self.command('new scene', ['new', f'{where}/{scene}', title.text().strip() or scene], lambda: (self.fill_tree(), self.go_to(made) if made.is_dir() else None))
 
     def choose_root(self) -> bool:
         folder = QFileDialog.getExistingDirectory(self, 'A folder for projects and voices', str(Path.home()))
         if not folder:
             return False
         config.store('root', folder)
-        self.scene = self.project = None
+        self.scene = self.project = self.file = None
         self.fill_tree()
         return True
 
@@ -1079,6 +1163,5 @@ def run(scene: str = '') -> int:
 
         path = located(scene).resolve()
         w.open(path.parent.parent, path)
-        w.fill_tree()
     w.show()
     return app.exec()

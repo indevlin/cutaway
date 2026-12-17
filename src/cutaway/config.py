@@ -3,7 +3,7 @@
     ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME;
                                 ~/Library/Application Support/Cutaway or %LOCALAPPDATA%\\Cutaway elsewhere
       config.yaml
-      app/  voice/  models/     Python environments and the speech models
+      voice/  models/           the speech models and their Python environment
       cache/PROJECT/SCENE/      everything that can be made again
     ROOT/                       your work: the config's root
       voices/NAME/              voices any project can use

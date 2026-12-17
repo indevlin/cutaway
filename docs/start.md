@@ -6,14 +6,15 @@ Cutaway needs [ffmpeg](https://ffmpeg.org/download.html) and Python 3.11 or
 later. On Linux and macOS, from the source folder:
 
 ```sh
-scripts/install.sh            # the cutaway command, with the window and the terminal interface
+scripts/build.sh --deps --install    # the cutaway command, with the window and the terminal interface
 cutaway doctor
 ```
 
-On Windows, with ffmpeg on the PATH:
+The binary is also in `dist/`, to copy to another computer. On Windows, with ffmpeg on the
+PATH:
 
 ```
-py -m pip install ".[gui,tui]"
+scripts\build.ps1 -Deps -Install
 ```
 
 | | Linux | macOS | Windows |

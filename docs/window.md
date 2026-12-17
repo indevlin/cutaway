@@ -1,7 +1,28 @@
 # The window
 
-`cutaway gui`, or `cutaway gui SCENE`. Projects and their scenes are on the left.
-Click a scene to work on it, or a project for what its scenes share.
+`cutaway gui`, or `cutaway gui SCENE`. On the left are your projects, with their scenes
+and every file in them. Click a scene to work on it, a project for what its scenes share,
+or a file to see it.
+
+## Files
+
+| To | |
+|---|---|
+| add pictures | drop them on a scene: they go in its `shots/`. Anything else goes in the folder it's dropped on. Or **Add files…**, Ctrl+I |
+| use one in a scene | pick it, then **Frame it** |
+| rename | F2, or right-click |
+| move | drag it. A picture dropped on a project goes in the `shots/` every scene shares |
+| copy | right-click. A scene's copy has its pictures and speech, and not its films |
+| delete | Delete, or right-click. It goes to the wastebasket if the computer has one |
+
+Renaming or moving a picture changes `shot:` wherever it's used, and a path in `project.yaml`
+the same way. Below a file is what uses it. Nothing added is written over a file that's there.
+
+Renaming a scene renames its films, poster and transcript too. A website that has already
+taken it in knows it by its old name.
+
+Some files keep their names because Cutaway finds them by them: `shots`, speech in `lines/`,
+films, and voices. A folder shows its pictures side by side, and text can be edited in place.
 
 ## A scene
 
@@ -53,6 +74,8 @@ candidates, play them, and keep one.
 |---|---|
 | Ctrl+N | new scene |
 | Ctrl+S | save |
+| Ctrl+I | add files |
+| F2, Delete | rename or delete what's picked on the left |
 | Ctrl+K | check |
 | Ctrl+L | speak the lines |
 | Ctrl+D | draft |

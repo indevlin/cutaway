@@ -11,7 +11,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, cardshop, checks, config, picker, publish, styles, targets, voices
+from . import NAME, SLUG, __version__, cardshop, checks, config, files, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
@@ -195,6 +195,19 @@ def cmd_new(a) -> int:
             source = None
     cardshop.start(folder, a.title, number, source, SCENE)
     ok(f'new scene {folder}' + (f' from {source.parent.name}/{source.name}' if source else '') + f'; its pictures go in {folder / "shots"}')
+    return 0
+
+
+def cmd_rename(a) -> int:
+    if spelled_out(a.what):
+        path = Path(a.what).expanduser().resolve()
+        if not path.exists():
+            raise SceneError(f'{path} not found')
+        if why := files.fixed(path):
+            raise SceneError(why)
+    else:
+        path = located(a.what)
+    ok(f'{path.name} is now {files.rename(path, a.name)}')
     return 0
 
 
@@ -631,6 +644,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--number', type=int)
     p.add_argument('--template', default='', metavar='NAME', help='start from templates/NAME instead of templates/default')
     p.add_argument('--like', default='', metavar='SCENE', help='start from another scene, without its pictures, speech and film')
+    p = add('rename', cmd_rename, 'rename a scene, or one of its files, and what names it', False)
+    p.add_argument('what', help='SCENE, or a path to a picture, folder or project')
+    p.add_argument('name')
     p = add('template', cmd_template, 'what new scenes start from', False)
     p.add_argument('action', choices=['list', 'save'])
     p.add_argument('scene', nargs='?', help='save: the scene to keep as a template')

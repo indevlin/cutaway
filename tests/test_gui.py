@@ -122,3 +122,106 @@ def test_help_shows_every_page(opened):
     w.help()
     for page in w.help_window.books[0].pages():
         assert w.help_window.open(page.name) and w.help_window.view.toPlainText().strip()
+
+
+# ── the tree ─────────────────────────────────────────────────────────────────────────
+
+
+def shown(tree, node=None):
+    nodes = [tree.topLevelItem(n) for n in range(tree.topLevelItemCount())] if node is None else [node.child(n) for n in range(node.childCount())]
+    return [(n.text(0), shown(tree, n)) if n.childCount() else n.text(0) for n in nodes]
+
+
+@pytest.fixture
+def answers(monkeypatch):
+    '''Fills in the next form, and says yes to every question.'''
+    from cutaway.gui import main
+
+    given = []
+
+    def ask(_parent, _title, fields, _yes='OK'):
+        for (_, w, _), text in zip(fields, given.pop(0)):
+            w.setText(text)
+        return True
+
+    said = []
+    monkeypatch.setattr(main, 'ask', ask)
+    monkeypatch.setattr(main, 'confirm', lambda *a: True)
+    monkeypatch.setattr(main, 'warn', lambda *a: said.append(a[2]))
+    return given, said
+
+
+def test_the_tree_has_every_file(opened):
+    w, ep = opened
+    (ep.project_dir / 'art').mkdir()
+    (ep.project_dir / 'art' / 'hull.svg').write_text('x')
+    (ep.path.parent / 'notes.md').write_text('Some notes')
+    w.refill()
+    assert shown(w.tree) == [('show', [('ep1', [('shots', ['ada_shot.png', 'bob_shot.png', 'wide_shot.png']), 'notes.md']), ('art', ['hull.svg'])])]
+    assert w.tree.row().key == str(ep.path.parent) and w.tree.row().note == 'Test'
+    w.tree.select(str(ep.path.parent / 'shots' / 'ada_shot.png'))
+    page = w.file_page
+    assert w.body.currentWidget() is page and w.bar.isHidden() and not page.picture.whole.isNull() and '640 x 360' in w.sub.text() and page.said.text() == 'Used by ep1.'
+    page.frame_btn.click()
+    assert w.scene_tabs.currentWidget() is w.framing and w.framing.list.currentItem().text() == 'ada_shot' and w.file is None
+    w.tree.select(str(ep.path.parent / 'shots'))
+    assert threads.wait() and page.grid.count() == 3 and not page.rename_btn.isEnabled()
+    w.tree.select(str(ep.path.parent / 'notes.md'))
+    page.text.text.insertPlainText('More. ')
+    w.save()
+    assert (ep.path.parent / 'notes.md').read_text() == 'More. Some notes'
+
+
+def test_files_are_moved_renamed_added_and_deleted(opened, answers, tmp_path, monkeypatch):
+    w, ep = opened
+    given, said = answers
+    shots = ep.path.parent / 'shots'
+    given.append(['ada close'])
+    w.rename(str(shots / 'ada_shot.png'))
+    assert w.file == shots / 'ada close.png' and 'shot: ada close' in ep.path.read_text()
+    assert w.can_drop(str(w.file), str(ep.project_dir)) and not w.can_drop(str(w.file), str(ep.path.parent)) and not w.can_drop(str(shots), str(ep.project_dir))
+    w.drop(str(w.file), str(ep.project_dir))
+    assert w.file == ep.project_dir / 'shots' / 'ada close.png' and w.scene is None
+    w.go_to(ep.path.parent)
+    assert w.ep is not None and w.ep.picture('ada close') == ep.project_dir / 'shots' / 'ada close.png'
+    (tmp_path / 'new.png').write_bytes((shots / 'bob_shot.png').read_bytes())
+    w.bring([tmp_path / 'new.png'], ep.path.parent)
+    assert w.file == shots / 'new.png'
+    monkeypatch.setattr('cutaway.gui.main.discard', lambda p: False)
+    w.delete(str(w.file))
+    assert not (shots / 'new.png').exists() and w.file is None and w.scene == ep.path.parent
+    given.append(['ep2', 'Second'])
+    w.copy(str(ep.path.parent))
+    assert w.scene.name == 'ep2' and w.title.text() == '4. Second'
+    given.append(['ep3'])
+    w.rename(str(w.scene))
+    assert w.scene.name == 'ep3' and w.ep.title == 'Second' and str(w.scene) in w.tree.nodes
+    given.append(['bad name'])
+    w.rename(str(w.scene))
+    assert 'no spaces' in said[-1] and w.scene.name == 'ep3'
+    w.rename(str(w.scene / 'shots'))
+    assert 'looks for' in said[-1]
+    w.delete(str(w.scene))
+    assert w.scene is None and w.project == ep.project_dir and not (ep.path.parent.parent / 'ep3').exists()
+    given.append(['props'])
+    w.new_folder(ep.project_dir)
+    assert w.file == ep.project_dir / 'props' and w.file.is_dir()
+
+
+def test_unsaved_text_is_asked_about_before_leaving(opened, monkeypatch):
+    w, ep = opened
+    w.script.text.insertPlainText('# x\n')
+    monkeypatch.setattr(w, 'settle', lambda: False)
+    w.tree.select(str(ep.path.parent / 'shots'))
+    QApplication.processEvents()
+    assert w.file is None and w.tree.row().key == str(ep.path.parent)
+
+
+def test_the_tree_follows_the_folder(opened):
+    w, ep = opened
+    (ep.path.parent / 'shots' / 'later.png').write_bytes((ep.path.parent / 'shots' / 'bob_shot.png').read_bytes())
+    for _ in range(50):
+        QTest.qWait(40)
+        if str(ep.path.parent / 'shots' / 'later.png') in w.tree.nodes:
+            break
+    assert str(ep.path.parent / 'shots' / 'later.png') in w.tree.nodes and w.framing.list.count() == 4

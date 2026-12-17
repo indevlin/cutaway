@@ -21,7 +21,7 @@ voice, adds captions and sound, and writes an .mp4 ready to upload.
 
 ```sh
 sudo pacman -S --needed ffmpeg python espeak-ng uv sox
-scripts/install.sh            # the cutaway command
+scripts/build.sh --deps --install   # one binary: in dist/, and as ~/.local/bin/cutaway
 cutaway config set root ~/cutaway
 cutaway doctor
 ```
@@ -40,7 +40,7 @@ Character voices need a speech model as well: [docs/voices.md](docs/voices.md).
       render/                     the finished film
 
 ~/.local/share/cutaway/           the application's own files
-  config.yaml  app/  voice/  models/
+  config.yaml  voice/  models/
   cache/                          everything that can be made again
 ```
 
@@ -63,6 +63,18 @@ cutaway render kc0002             # render/kc0002.mp4, with captions and a trans
 
 Start at [docs/index.md](docs/index.md). The same pages are in the window's Help
 menu, under `?` in the terminal interface, and in `cutaway help`.
+
+## Building
+
+```sh
+scripts/build.sh              # dist/Cutaway-VERSION-linux or -macos, an archive of it, and checksums
+scripts/build.sh --install    # and puts the command in ~/.local/bin
+```
+
+`--deps` installs the Python packages it needs, `--check` runs the tests first, and
+`--clean` empties `build/` and `dist/`. On Windows, `scripts\build.ps1` takes `-Deps`,
+`-Check`, `-Clean` and `-Install`. Commands start quicker from a checkout, with the
+packages in pyproject.toml installed: `python3 run.py COMMAND`.
 
 ## Tests
 

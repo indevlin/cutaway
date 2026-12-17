@@ -13,6 +13,7 @@ folder.
 | `template save SCENE [NAME]` | makes a scene the template, or one called NAME |
 | `template list` | the project's templates |
 | `card [list\|styles\|sheet\|show\|play\|add\|copy\|freeze\|thaw]` | title cards and thumbnails: [cards.md](cards.md) |
+| `rename SCENE\|PATH NAME` | renames a scene with its films, or a picture, folder or project, and changes the files that name it |
 | `projects` | the projects there are, and their scenes |
 | `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
 | `plan SCENE` | the timeline as text: every cut, line and time |
@@ -53,7 +54,6 @@ Support/Cutaway`, and on Windows in `%LOCALAPPDATA%\Cutaway`:
 ```
 ~/.local/share/cutaway/
   config.yaml
-  app/                     the command's Python environment
   voice/                   the speech model's
   models/                  the speech models
   cache/PROJECT/SCENE/     drawn cuts, drafts, storyboards, auditions

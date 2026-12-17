@@ -227,6 +227,13 @@ class Framing(QWidget):
             self.changed()
         self.stage.update()
 
+    def choose(self, path: Path) -> None:
+        '''Starts a new view of this picture.'''
+        self.views.setCurrentIndex(0)
+        for n in range(self.list.count()):
+            if self.list.item(n).data(Qt.UserRole) == str(path):
+                self.list.setCurrentRow(n)
+
     def load_view(self) -> None:
         '''Shows a view that is in the scene already.'''
         if self.filling or self.ep is None:

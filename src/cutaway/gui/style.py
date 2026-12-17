@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 ICONS = Path(__file__).resolve().parent / 'icons'
 INK, MUTED, ACCENT, ON_ACCENT = '#e9eeec', '#a9b8b4', '#f5a43a', '#17201f'
 PAGE, SIDE, RAISED, LINE = '#1d2423', '#161c1b', '#283331', '#3a4947'
+PICKED = '#54431f'
 BAD, GOOD = '#ff8f80', '#8fd6a2'
 
 STYLESHEET = f'''
@@ -40,10 +41,12 @@ QComboBox::down-arrow {{ image: url("{(ICONS / 'chevron.svg').as_posix()}"); wid
 QComboBox QAbstractItemView {{ background: {RAISED}; color: {INK}; selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; border: 1px solid {LINE}; }}
 QTreeWidget, QListWidget, QTableWidget {{ background: {SIDE}; color: {INK}; border: 1px solid {LINE}; border-radius: 6px; padding: 3px; outline: none; gridline-color: {LINE}; }}
 QWidget#side QTreeWidget {{ border: none; }}
+QTreeWidget#files::item, QTreeWidget#files::item:hover, QTreeWidget#files::item:selected {{ background: transparent; padding: 0; border: none; }}
+QTreeWidget#files::branch, QTreeWidget#files::branch:hover, QTreeWidget#files::branch:selected {{ background: transparent; }}
 QTreeWidget::item, QListWidget::item {{ padding: 5px 4px; border-radius: 5px; color: {INK}; }}
 QTableWidget::item {{ padding: 3px 8px; }}
 QTreeWidget::item:hover, QListWidget::item:hover {{ background: {RAISED}; }}
-QTreeWidget::item:selected, QListWidget::item:selected, QTableWidget::item:selected {{ background: #54431f; color: {INK}; }}
+QTreeWidget::item:selected, QListWidget::item:selected, QTableWidget::item:selected {{ background: {PICKED}; color: {INK}; }}
 QTreeWidget {{ show-decoration-selected: 0; }}
 QTreeView::branch:selected, QTreeView::branch:hover {{ background: {SIDE}; }}
 QHeaderView {{ background: {SIDE}; }}
@@ -62,12 +65,13 @@ QMenuBar::item {{ padding: 5px 10px; border-radius: 5px; background: transparent
 QMenuBar::item:selected {{ background: {RAISED}; }}
 QMenu {{ background: {RAISED}; color: {INK}; border: 1px solid {LINE}; padding: 4px; }}
 QMenu::item {{ padding: 6px 28px 6px 10px; border-radius: 5px; }}
-QMenu::item:selected {{ background: #54431f; }}
+QMenu::item:selected {{ background: {PICKED}; }}
 QMenu::item:disabled {{ color: #6b7a76; }}
 QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 6px; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QSplitter::handle {{ background: transparent; }}
+QSplitter#panes::handle {{ background: {LINE}; }}
 QToolTip {{ background: {INK}; color: {PAGE}; border: none; padding: 4px 8px; }}
 QStatusBar {{ color: {MUTED}; }}
 QSlider::groove:horizontal {{ background: {LINE}; height: 4px; border-radius: 2px; }}

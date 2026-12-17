@@ -4,6 +4,20 @@ Last updated: 20261216
 
 ---
 
+## Unreleased
+
+### Added: every file in the window
+- The left of the window is a tree of each project's scenes, folders and files. Pictures, films and text are shown, and text can be edited.
+- Files can be dropped on a scene or a folder to add them. Files, folders, scenes and projects can be renamed, copied, moved by dragging, and deleted to the wastebasket.
+- Renaming or moving a picture changes every `shot:` and path that names it. Renaming a scene renames its films, poster and transcript, and keeps its cache.
+- **Frame it** starts a view from a picture.
+- `rename` does the same as a command.
+- The tree follows changes made outside the window.
+
+### Changed: one binary
+- `scripts/build.sh`, and `build.ps1` on Windows, build one binary with the commands, the terminal interface and the window. It's put in `dist/` with an archive and checksums. `--install` puts it in `~/.local/bin`.
+- This replaces `scripts/install.sh`. The Python environment it made, `~/.local/share/cutaway/app`, is no longer used by Cutaway.
+
 ## Released in 20261216
 
 ### Added: targets
