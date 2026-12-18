@@ -12,7 +12,10 @@ from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from PySide6.QtCore import QSettings  # noqa: E402
+
 from cutaway import config, publish  # noqa: E402
+from cutaway.identity import NAME  # noqa: E402
 from cutaway.camera import matrix  # noqa: E402
 from cutaway.gui import threads  # noqa: E402
 from cutaway.gui.main import MainWindow  # noqa: E402
@@ -33,6 +36,8 @@ def opened(studio, tmp_path):
     threads.wait()
     for s in (w.script, w.project_script):
         s.text.document().setModified(False)
+        s.form_dirty = False
+    QSettings('Indevlin', NAME).remove('edit_as_text')
 
 
 def finish(w, seconds=60):
@@ -63,6 +68,7 @@ def test_every_tab_shows_something(opened):
 
 def test_a_mistake_in_the_script_is_said_and_can_be_put_right(opened):
     w, ep = opened
+    w.script.use_text(True)
     good = w.script.text.toPlainText()
     w.script.text.setPlainText(good.replace('view: ada', 'view: nobody'))
     w.script.text.document().setModified(True)
@@ -300,3 +306,132 @@ def test_casting_from_a_library(opened, speech_model, library, monkeypatch):
     v.tries.selectRow(0)
     v.keep()
     assert voices.Voice(folder).ready() and 'VCTK' in v.said.text()
+
+
+def test_nothing_after_it_opens_the_window(monkeypatch, capsys):
+    from cutaway import cli
+
+    opened = []
+    monkeypatch.setattr(cli, 'cmd_gui', lambda *a: opened.append(a) or 0)
+    monkeypatch.setattr('sys.argv', ['cutaway'])
+    assert cli.main() == 0 and len(opened) == 1
+    for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'QT_QPA_PLATFORM'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr('sys.platform', 'linux')
+    assert cli.main() == 2 and len(opened) == 1 and 'usage' in capsys.readouterr().out
+
+
+def test_the_script_is_a_form_that_writes_what_it_shows(opened, monkeypatch):
+    w, ep = opened
+    s = w.script
+    assert not s.as_text() and s.form is not None
+    assert s.form.get() == yaml.safe_load(ep.path.read_text())
+    parts = s.form.top.fields['parts'].editor
+    one = parts.entries[0]
+    one.open(True)
+    lines = one.editor.ed.fields['lines']
+    lines.open(True)
+    lines.editor.add()
+    added = lines.editor.entries[-1].editor.ed
+    added.fields['who'].set('bob')
+    added.fields['mood'].set('glum')
+    added.fields['text'].set('Is it over?')
+    added.fields['gap'].w.setText('0.5')
+    added.tell()
+    assert s.dirty and lines.editor.entries[-1].head.text() == 'bob (glum): Is it over?'
+    w.save()
+    data = yaml.safe_load(ep.path.read_text())
+    assert data['parts'][0]['lines'][-1] == {'bob (glum)': 'Is it over?', 'gap': 0.5}
+    assert not s.dirty and w.ep is not None and len(w.ep.parts[0].lines) == 2
+    assert w.script.form is not None and data['parts'][1] == {'name': 'two', 'card': 'title'}
+
+
+def test_a_line_can_become_a_pause_and_a_part_a_card(opened):
+    w, ep = opened
+    s = w.script
+    part = s.form.top.fields['parts'].editor.entries[0]
+    part.open(True)
+    variant = part.editor
+    lines = variant.ed.fields['lines']
+    lines.open(True)
+    first = lines.editor.entries[0]
+    first.open(True)
+    first.editor.switch(1)
+    first.editor.ed.fields['pause'].w.setText('2')
+    first.editor.ed.tell()
+    variant.switch(2)
+    variant.ed.fields['card'].set('title')
+    variant.ed.tell()
+    got = s.form.get()['parts'][0]
+    assert got['card'] == 'title' and 'view' not in got and got['lines'] == [{'pause': 2}] and got['name'] == 'one'
+
+
+def test_numbers_that_are_not_numbers_stop_a_save(opened):
+    w, ep = opened
+    s = w.script
+    before = ep.path.read_text()
+    part = s.form.top.fields['parts'].editor.entries[0]
+    part.open(True)
+    part.editor.ed.fields['for'].w.setText('soon')
+    part.editor.ed.fields['for'].typed()
+    w.save()
+    assert ep.path.read_text() == before and 'soon' in s.said.text()
+
+
+def test_comments_are_warned_about_and_left_out(opened, monkeypatch):
+    w, ep = opened
+    ep.path.write_text('# my notes\n' + ep.path.read_text())
+    w.reread(force=True)
+    s = w.script
+    assert s.notes == 1 and s.note.isVisible() is not None and 'comment' in s.note.text()
+    asked = []
+    monkeypatch.setattr('cutaway.gui.form.confirm', lambda *a: asked.append(a) or False)
+    s.form.top.fields['title'].set('Renamed')
+    s.form.top.fields['title'].tell()
+    w.save()
+    assert asked and '# my notes' in ep.path.read_text()
+    monkeypatch.setattr('cutaway.gui.form.confirm', lambda *a: True)
+    w.save()
+    text = ep.path.read_text()
+    assert '#' not in text and yaml.safe_load(text)['title'] == 'Renamed'
+
+
+def test_text_and_form_show_the_same_changes(opened):
+    w, ep = opened
+    s = w.script
+    s.form.top.fields['title'].set('From the form')
+    s.form.top.fields['title'].tell()
+    s.use_text(True)
+    assert s.as_text() and 'title: From the form' in s.text.toPlainText() and s.dirty
+    s.text.setPlainText(s.text.toPlainText().replace('From the form', 'From the text'))
+    s.use_text(False)
+    assert not s.as_text() and s.form.get()['title'] == 'From the text'
+    s.use_text(True)
+    s.text.setPlainText('parts: [')
+    s.use_text(False)
+    assert s.as_text() and 'YAML' in s.said.text()
+
+
+def test_a_cut_opens_its_part_in_the_form(opened):
+    w, ep = opened
+    w.show_in_script(type('Cut', (), {'part': w.ep.parts[1]})())
+    parts = w.script.form.top.fields['parts'].editor
+    assert parts.entries[1].is_open() and not parts.entries[0].is_open()
+
+
+def test_a_cards_settings_follow_its_style(opened):
+    w, ep = opened
+    w.open(ep.project_dir)
+    p = w.project_script
+    cards = p.form.top.fields['cards']
+    cards.open(True)
+    name_w, card = cards.editor.entries[0]
+    card.open(True)
+    group = card.editor.findChild(type(p.form.top))
+    group.fields['style'].set('terminal')
+    group.tell()
+    assert 'lines' in group.fields or len(group.more) > 0
+    shown = {k for k, _ in group.more}
+    group.fields['style'].set('plain')
+    group.tell()
+    assert {k for k, _ in group.more} != shown

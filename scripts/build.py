@@ -1,7 +1,7 @@
 """What build.sh and build.ps1 run. packaging/about.py says what is built.
 
-PyInstaller works in build/. A binary that starts and says the right version is
-moved to dist/, as NAME-VERSION-PLATFORM:
+PyInstaller works in build/. A binary that says the right version, runs a few
+commands and opens its window is moved to dist/, as NAME-VERSION-PLATFORM:
 
     (nothing), .exe or .app   the binary, for Linux and macOS, Windows, or a Mac application
     .tar.gz or .zip           the same, with its documents and on Linux an installer
@@ -75,6 +75,38 @@ def starts(app, made: Path, version: str) -> None:
     text = said.read_text(errors='replace').strip()
     if code or version not in text:
         fail(f'it was built, but says {text[-2000:]!r} and not {version}')
+
+
+def works(app, made: Path) -> None:
+    """Runs app.TRIES in an empty folder, then opens the window and closes it again."""
+    binary = made / 'Contents' / 'MacOS' / app.NAME if made.suffix == '.app' else made
+    tmp = BUILD / 'try'
+    if tmp.exists():
+        drop(tmp)
+    tmp.mkdir()
+    env = {**os.environ, app.HOME: str(tmp / 'home'), 'QT_QPA_PLATFORM': 'offscreen'}
+    said = BUILD / 'tries.txt'
+    for words in app.TRIES:
+        words = [w.replace('{tmp}', str(tmp)) for w in words]
+        with said.open('w') as f:
+            code = subprocess.run(
+                [str(binary), *words], stdout=f, stderr=subprocess.STDOUT, env=env, timeout=300
+            ).returncode
+        if code:
+            fail(f'{" ".join(words)} stopped with {code}:\n{said.read_text(errors="replace")[-3000:]}')
+    with said.open('w') as f:
+        window = subprocess.Popen([str(binary)], stdout=f, stderr=subprocess.STDOUT, env=env)
+        try:
+            code = window.wait(25)
+        except subprocess.TimeoutExpired:
+            code = None
+            if PLATFORM == 'windows':  # the process that unpacked it, and the one it started
+                subprocess.run(['taskkill', '/F', '/T', '/PID', str(window.pid)], capture_output=True)
+            else:
+                window.terminate()
+            window.wait(30)
+    if code is not None:
+        fail(f'the window closed with {code}:\n{said.read_text(errors="replace")[-3000:]}')
 
 
 def clear_earlier(app) -> None:
@@ -219,6 +251,7 @@ def main() -> int:
     )
     made = built(app)
     starts(app, made, version)
+    works(app, made)
     DIST.mkdir(exist_ok=True)
     clear_earlier(app)
     binary = DIST / f'{stem}{made.suffix}'

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QImage, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtWidgets import QDialog, QLineEdit, QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from ..helpdocs import Book, Page
 from .style import ACCENT, INK, LINE, MUTED, RAISED
 from .widgets import button, hbox
+
 
 def render(text: str) -> str:
     '''Markdown with tables, and an id on each heading for links to it.'''
@@ -24,6 +26,9 @@ def render(text: str) -> str:
             t.attrSet('id', re.sub(r'\s', '-', re.sub(r'[^\w\- ]', '', tokens[n + 1].content.lower()).strip()))
     return md.renderer.render(tokens, md.options, {})
 
+
+#: Pixels a picture can take up.
+WIDE = 680
 
 CSS = f'''
 body {{ color: {INK}; font-size: 11pt; }}
@@ -118,7 +123,7 @@ class HelpWindow(QDialog):
         if keep and self.at and self.at != (book, page):
             self.trail.append(self.at)
         self.at = (book, page)
-        self.view.setHtml(render(page.text))
+        self.view.setHtml(self.with_pictures(render(page.text), page.path.parent))
         self.back_btn.setEnabled(bool(self.trail))
         self.setWindowTitle(f'{page.title} — {book.title} help')
         if heading:
@@ -128,6 +133,15 @@ class HelpWindow(QDialog):
             cursor = self.view.textCursor()
             cursor.clearSelection()
             self.view.setTextCursor(cursor)
+
+    def with_pictures(self, html: str, folder: Path) -> str:
+        '''Gives the view each picture at the width it has room for.'''
+        for name in set(re.findall(r'<img src="([^":]+)"', html)):
+            image = QImage(str(folder / name))
+            if image.width() > WIDE:
+                image = image.scaledToWidth(WIDE, Qt.SmoothTransformation)
+            self.view.document().addResource(QTextDocument.ImageResource, QUrl(name), image)
+        return html
 
     def back(self) -> None:
         if self.trail:

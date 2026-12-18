@@ -76,3 +76,33 @@ def test_the_walkthrough(speech_model, tmp_path, monkeypatch, capsys):
     assert (tmp_path / 'ds0001-thumb.jpg').is_file() and (tmp_path / 'ds0001-still.jpg').is_file()
     assert main(['template', 'save', 'ds0001']) == 0 and main(['new', 'ds0002', 'Low tide']) == 0
     assert load(project / 'scenes' / 'ds0002').number == 2
+
+
+def test_the_wiki_gets_every_page(tmp_path):
+    import subprocess
+    import sys
+
+    subprocess.run([sys.executable, ROOT / 'scripts' / 'sync_wiki.py', ROOT, tmp_path], check=True)
+    home, side = ((tmp_path / f'{n}.md').read_text(encoding='utf-8') for n in ('Home', '_Sidebar'))
+    assert 'https://raw.githubusercontent.com/indevlin/' in home and '](Getting-started)' in home and '[Release notes](Release-Notes)' in side
+    assert len(list(tmp_path.glob('*.md'))) == len(list((ROOT / 'docs').glob('*.md'))) + 3
+
+
+def test_every_command_and_option_is_documented():
+    import argparse
+
+    text = '\n'.join(p.read_text(encoding='utf-8') for p in PAGES)
+
+    def walk(ap, path=()):
+        yield path, [s for a in ap._actions for s in a.option_strings if s.startswith('--') and s not in ('--help', '--version')]
+        for a in ap._actions:
+            if isinstance(a, argparse._SubParsersAction):
+                for name, sub in a.choices.items():
+                    yield from walk(sub, (*path, name))
+
+    missing = []
+    for path, options in walk(parser()):
+        if path and ' '.join(path) not in text:
+            missing.append(' '.join(path))
+        missing += [f'{" ".join(path)} {o}'.strip() for o in options if o not in text]
+    assert missing == []

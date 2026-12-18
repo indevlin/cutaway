@@ -11,7 +11,8 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, cardshop, casting, characters, checks, config, files, layout, picker, publish, styles, targets, voices
+from .identity import ENV_PREFIX
+from . import NAME, SLUG, __version__, cardshop, debuglog, casting, characters, checks, config, files, layout, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
@@ -509,6 +510,9 @@ def cmd_tui(_a) -> int:
 
 def cmd_gui(a) -> int:
     try:
+        from .gui import style
+
+        style.start(sys.argv[:1], NAME)  # colours first: the window's modules read them as they load
         from .gui.main import run
     except ImportError as exc:
         fail(f'the window needs PySide6: pip install PySide6-Essentials ({exc})')
@@ -714,6 +718,7 @@ def cmd_doctor(_a) -> int:
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog=SLUG, description=f'{NAME} {__version__}: films made from still pictures')
     ap.add_argument('--version', action='version', version=f'{NAME} {__version__}')
+    ap.add_argument('--debug', action='store_true', help='write everything it does to a log file to send with a bug report, credentials left out; --debug=FILE picks the file')
     sub = ap.add_subparsers(dest='command', metavar='COMMAND')
 
     def add(name: str, fn, text: str, scene: bool = True):
@@ -753,7 +758,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--no-open', action='store_true')
     p = add('character', cmd_character, 'the people any scene of a project can use, and their looks', False)
     p.add_argument('action', nargs='?', default='list', choices=['list', 'new', 'look'])
-    p.add_argument('who', nargs='?', help='a short name, as in a scene: nyah')
+    p.add_argument('who', nargs='?', help='a short name, as in a scene: hana')
     p.add_argument('look', nargs='?', help='look: what to call it')
     p.add_argument('--from', default='', metavar='SCENE', help='copy the views this scene has of them, and the pictures')
     p.add_argument('--start', type=int, metavar='N', help='look: the number of the first scene that has it')
@@ -828,8 +833,19 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
+def shows_windows() -> bool:
+    '''Whether there is a desktop to open a window on.'''
+    return not sys.platform.startswith('linux') or any(os.environ.get(name) for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'QT_QPA_PLATFORM'))
+
+
 def main(argv: list[str] | None = None) -> int:
+    '''With no arguments, the window.'''
     ap = parser()
+    argv, wanted = debuglog.take(sys.argv[1:] if argv is None else argv, ENV_PREFIX)
+    if wanted is not None:
+        debuglog.start(wanted, NAME, __version__, config.home(), argv)
+    if not argv and shows_windows():
+        argv = ['gui']
     a = ap.parse_args(argv)
     if not a.command:
         ap.print_help()

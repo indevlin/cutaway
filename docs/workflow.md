@@ -104,9 +104,13 @@ use go in the project's `global/shots/`.
 
 ## 4. Frame the views
 
+In the window's **Framing** tab, or on a page in your browser:
+
 ```sh
 cutaway frame ds0001
 ```
+
+![Framing a picture by eye](images/framing.png)
 
 Click to aim, scroll to zoom, and copy each view into `scenes/ds0001/scene.yaml`
 under `views`. `shot` can be any part of a file's name.
@@ -159,6 +163,8 @@ cutaway board ds0001              # every cut on one sheet
 ```
 
 Change the file and look again until the board tells the story.
+
+![Every cut of the scene on one sheet](images/storyboard.png)
 
 ## 6. Speak the lines
 

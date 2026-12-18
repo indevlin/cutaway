@@ -4,6 +4,8 @@ A card is a picture made of words: the series title, a scene's title, the
 credit. Nothing on disk holds one. It's described in `project.yaml` and drawn
 each time a scene is rendered.
 
+![The Cards tab, with a neon title](images/cards.png)
+
 ```yaml
 palette:                         # names for colours, to use in any card
   red: '#ff4a38'
@@ -65,12 +67,12 @@ and its picture and words in each scene.yaml, with the face right of centre:
 ```yaml
 cards:
   thumb:
-    behind: {shot: '095937', focus: [38, 45], zoom: 2}
-    text: Whose sweater is this?
+    behind: {shot: otto_front, focus: [38, 45], zoom: 2}
+    text: Whose cat is this?
 ```
 
 ```sh
-cutaway card show thumb --scene kc0001 --out ~/kc0001-thumb.jpg
+cutaway card show thumb --scene ds0001 --out ~/ds0001-thumb.jpg
 ```
 
 ## Keeping cards the same

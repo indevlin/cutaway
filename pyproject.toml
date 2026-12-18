@@ -7,9 +7,13 @@ name = "cutaway"
 dynamic = ["version"]
 description = "Films made from still pictures: camera moves, cuts, voices, captions and sound"
 readme = "README.md"
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 requires-python = ">=3.11"
 authors = [{ name = "Indevlin, LLC" }]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+]
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
@@ -22,6 +26,10 @@ dependencies = [
 [project.optional-dependencies]
 gui = ["PySide6-Essentials>=6.10.1", "markdown-it-py>=3.0"]
 tui = ["textual>=0.80"]
+
+[project.urls]
+Homepage = "https://github.com/indevlin/cutaway"
+Changelog = "https://github.com/indevlin/cutaway/blob/main/CHANGELOG.md"
 
 [project.scripts]
 cutaway = "cutaway.cli:main"

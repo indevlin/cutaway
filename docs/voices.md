@@ -1,5 +1,7 @@
 # Character voices
 
+![The Voices tab, with two characters cast](images/voices.png)
+
 Each character gets one voice, invented from a written description and saved as
 a short clip. Every line they ever say is spoken from that clip, on your own
 machine, with nothing to pay and nobody to schedule.
@@ -27,9 +29,9 @@ An RTX 3050 was sold with 8 GB and with 6 GB, so check which one this prints.
 ## 1. Install
 
 ```sh
-sudo pacman -S --needed uv sox ffmpeg espeak-ng
-cd ~/projects/indevlin/cutaway            # this checkout
-scripts/build.sh --deps --install
+sudo pacman -S --needed uv sox ffmpeg espeak-ng    # or your system's own names for them
+git clone https://github.com/indevlin/cutaway.git
+cd cutaway
 scripts/install-voices.sh
 cutaway doctor
 ```
@@ -43,7 +45,7 @@ cutaway voice sources                   # what there is, and what's set up
 ```
 
 `install-voices.sh` makes a Python 3.12 environment in
-`~/.local/share/cutaway/voice`, separate from Arch's own Python. The package versions are pinned in
+`~/.local/share/cutaway/voice`, separate from the system's own Python. The package versions are pinned in
 `scripts/voice-requirements.txt`; the newest ones don't all load together. It
 then downloads the models to `~/.local/share/cutaway/models`.
 
@@ -61,8 +63,8 @@ can use. With your root at `~/cutaway`:
     announcer/voice.yaml    shared
   projects/PROJECT/
     global/voices/
-      nyah/voice.yaml       the description, written by you
-      nyah/calm.wav         the voice, once it's cast
+      hana/voice.yaml       the description, written by you
+      hana/calm.wav         the voice, once it's cast
 ```
 
 The folder is named for the character in `project.yaml`; `announcer` is the
@@ -77,22 +79,22 @@ description: >-
   unhurried: a bartender who has heard every excuse, talking to a regular.
 moods:
   calm:
-    text: Evening, Commander. Take a seat, mind the stool, it leans a bit.
+    text: Evening. Papers on the desk, please, and mind the cat.
 ```
 
 Make some candidates and listen:
 
 ```sh
-cd ~/cutaway/projects/kumocrew            # or add --project kumocrew, or --shared
-cutaway voice audition nyah --count 6
-cutaway voice play nyah
-cutaway voice keep nyah calm 3
+cd ~/cutaway/projects/dockside            # or add --project dockside, or --shared
+cutaway voice audition hana --count 6
+cutaway voice play hana
+cutaway voice keep hana calm 3
 ```
 
 None of them right? `--seed 100` gives six different ones. If they're all wrong
 in the same way, change the description, or [cast from somewhere else](#when-they-all-sound-the-same).
 
-`keep` writes `nyah/calm.wav` beside the description. **That file is the voice.**
+`keep` writes `hana/calm.wav` beside the description. **That file is the voice.**
 Back it up; replacing it changes how she sounds from then on. The auditions
 are in the cache, and go when it's emptied.
 
@@ -158,8 +160,8 @@ A line copies the delivery of its clip, so a character needs a clip for each
 mood you use. Make `calm` first.
 
 ```sh
-cutaway voice audition nyah annoyed --count 6
-cutaway voice audition nyah annoyed --count 6 --act
+cutaway voice audition hana annoyed --count 6
+cutaway voice audition hana annoyed --count 6 --act
 ```
 
 - Without `--act`, her calm voice speaks the mood's text. It's always her, but
@@ -170,20 +172,20 @@ cutaway voice audition nyah annoyed --count 6 --act
 
 Each candidate prints a **match** with the calm clip: 1.00 is the same voice.
 Take the best acted one that still sounds like her, then
-`cutaway voice keep nyah annoyed 2`.
+`cutaway voice keep hana annoyed 2`.
 
 ## 4. Speak a scene
 
 ```yaml
 lines:
-  - nyah: Gabriel Enterprise. Best bar in Harma.
-  - nyah (annoyed): Feet off the bar.
+  - hana: Harbour office. We open at nine.
+  - hana (annoyed): Feet off the desk.
 ```
 
 ```sh
-cutaway speak kc0001 --dry-run    # what it would generate
-cutaway speak kc0001
-cutaway render kc0001 --draft --open
+cutaway speak ds0001 --dry-run    # what it would generate
+cutaway speak ds0001
+cutaway render ds0001 --draft --open
 ```
 
 Each line is scored against the character's calm clip. One below 0.75 is tried
@@ -201,7 +203,7 @@ words, mood or voice change. Back that folder up too.
 | Problem | Fix |
 |---|---|
 | Wrong emphasis or an odd noise | add `take: 1` (then 2, 3…) to the line |
-| A name said wrong | `say: "Har-ma"`, or add it to `pronounce` in project.yaml |
+| A name said wrong | `say: "Ott-oh"`, or add it to `pronounce` in project.yaml |
 | Too flat | give it a mood |
 | Rushed | split it into two lines, or put a comma or … where the breath goes |
 | You'd rather do it yourself | record it into `lines/`, then `say: mine.wav` |
@@ -212,7 +214,7 @@ To use a recording itself as the clip, with the person's permission:
 ## Memory
 
 Only one model is loaded at a time. The 1.7B models are reported to use between
-4 and 6 GB, which fits in 8 GB if the game and other GPU programs are closed;
+4 and 6 GB, which fits in 8 GB if games and other GPU programs are closed;
 `speak` prints the most it used.
 
 With a 6 GB card, or an out of memory error, add `size: 0.6B` to a voice.yaml.
@@ -226,7 +228,7 @@ candidates on the CPU, slowly. It is only used for casting.
 ## Uploading
 
 YouTube asks for a label when realistic synthetic content could be taken for a
-real person or event. Invented voices for game characters generally aren't
+real person or event. Invented voices for invented characters generally aren't
 that, but the rules change, so read the question when you upload.
 
 ## Troubleshooting

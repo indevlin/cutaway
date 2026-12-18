@@ -12,20 +12,20 @@ folder.
 | `new … --template NAME`, `new … --like SCENE` | starts it from another template, or from a scene |
 | `template save SCENE [NAME]` | makes a scene the template, or one called NAME |
 | `template list` | the project's templates |
-| `card [list\|styles\|sheet\|show\|play\|add\|copy\|freeze\|thaw]` | title cards and thumbnails: [cards.md](cards.md) |
+| `card [list\|styles\|sheet\|show\|play\|add\|copy\|freeze\|thaw] [--no-open]` | title cards and thumbnails: [cards.md](cards.md) |
 | `character [list]`, `character new WHO [--from SCENE]` | the people any scene can use: [characters.md](characters.md) |
 | `character look WHO NAME [--start N] [--from SCENE]` | another outfit, from scene N onwards |
 | `sort [PROJECT] [--go]` | moves an older project's folders into `global/` and `resources/` |
 | `rename SCENE\|PATH NAME` | renames a scene with its films, or a picture, folder or project, and changes the files that name it |
 | `projects` | the projects there are, and their scenes |
-| `frame SCENE\|PICTURES` | opens a page for framing shots: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
+| `frame SCENE\|PICTURES [--target NAME] [--out FILE] [--no-open]` | opens a page for framing shots, in a target's shape with `--target`: click to aim, scroll to zoom, Shift-drag a cut-out box, copy the view |
 | `plan SCENE` | the timeline as text: every cut, line and time |
-| `board SCENE` | every cut on one sheet |
+| `board SCENE [--target NAME] [--columns N] [--out FILE] [--no-open]` | every cut on one sheet, N to a row |
 | `check SCENE` | missing pictures, sounds and voices, and frozen cards that are out of date |
 | `still SCENE SECONDS [FILE] [--clean]` | one frame, for a poster or a comic panel; `--clean` leaves out the caption |
 | `speak SCENE [--dry-run] [--tries N] [--match M] [--prune]` | generates lines that have no recording yet |
 | `targets [SCENE]` | what films can be made for, or what a scene is made for: [targets.md](targets.md) |
-| `render SCENE [--target NAME\|--all] [--draft] [--open] [--captions burn\|file\|none] [--out FILE]` | makes the film |
+| `render SCENE [--target NAME\|--all] [--draft] [--open] [--captions burn\|file\|none] [--jobs N] [--out FILE]` | makes the film; `--jobs` is how many cuts are drawn at once, one per core unless you say |
 | `link SCENE [URL] [--target NAME] [--forget]` | where a film was uploaded |
 | `export [SCENE\|PROJECT]` | writes the [files for other programs](format.md) again |
 | `voice list` | the characters that have voices, where from, and any credit they need |
@@ -38,7 +38,7 @@ folder.
 | `voice keep WHO MOOD NUMBER\|FILE` | makes one of them the clip |
 | `config [set KEY VALUE ...\|get KEY\|path\|init]` | shows or changes the config |
 | `clean [PROJECT[/SCENE]]` | empties the cache |
-| `gui [SCENE]` | [the window](window.md) |
+| nothing, or `gui [SCENE]` | [the window](window.md) |
 | `tui` | [the terminal interface](terminal.md) |
 | `help [PAGE or WORDS]` | this documentation |
 | `list` | the moves, effects, rooms and sounds there are |
@@ -48,6 +48,8 @@ folder.
 `--project NAME`. `--shared` is for voices, and copies of styles, that every
 project can use. `card show` and `card play` take `--scene SCENE` for that
 scene's title, number and cards.
+
+`--no-open` writes the page or picture without opening it.
 
 `plan`, `check`, `board`, `still` and `render` also take `--scratch`, which
 fills in missing voices with placeholder speech, for judging timing, and
@@ -115,8 +117,8 @@ Only folders move. No file is changed, and nothing is written over.
 Edit it, or make it from a scene that came out well:
 
 ```sh
-cutaway template save kc0002             # what every new scene starts from
-cutaway template save kc0002 shootout    # cutaway new kc0009 'TITLE' --template shootout
+cutaway template save ds0002             # what every new scene starts from
+cutaway template save ds0002 shootout    # cutaway new ds0009 'TITLE' --template shootout
 ```
 
 Pictures, speech and films are never copied.

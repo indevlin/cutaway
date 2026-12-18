@@ -1,10 +1,33 @@
 # cutaway CHANGELOG
 
-Last updated: 20261216
+Last updated: 20261217
 
 ---
 
 ## Unreleased
+
+### Added: the script as a form
+- In the window, **Script** and **Project file** are forms: a field for every setting, with views, parts, lines, sounds, cards, cast and targets folding away under their own headings. Add, remove and move up or down anywhere in a list.
+- Dropdowns start on none and list everything there is: views, cast, cards, card styles, sounds, pictures, effects, rooms and moves. A field on none isn't written.
+- A part can be one view, a conversation or a card; a line a line, pause, cut or sound. A card shows its style's settings with their defaults.
+- **Edit as text** shows the YAML as before, comments and all. Saving from the form leaves comments out, and asks first.
+- Double-clicking a cut in **Preview** opens its part in the form.
+
+### Added: light and dark
+- **View → Colours** chooses Light, Dark or the system's setting. `CUTAWAY_THEME` does the same for one run.
+- The tree on the left is shared with Pressroom.
+
+### Added: a log to send with a problem
+- `--debug` (or `CUTAWAY_DEBUG=1`) writes everything Cutaway does to a log file, and says where, leaving out passwords, keys, tokens and other secrets. See docs/problems.md.
+
+### Added: disclaimer
+- **Help → About** and the README say Cutaway comes with no warranty and no liability.
+
+### Changed: documentation
+- Every command and option is documented, and a test keeps it so.
+
+### Fixed
+- Opening a project with no shared folder set no longer fails on the **Voices** tab.
 
 ### Added: casting
 - `voice audition --from` picks what makes the candidates: `qwen` as before, `voxcpm`, a second model that works from the description, `donated` or `accents`, which are recordings of people, or a recording of your own.
@@ -17,6 +40,21 @@ Last updated: 20261216
 
 ### Changed
 - A smaller set of candidates no longer leaves old ones from a bigger set behind it.
+
+### Changed: the window is the default
+- `cutaway` with nothing after it opens the window, from the source and as a binary. With no desktop, as over SSH, it lists the commands.
+
+### Changed: open source
+- Cutaway is under the MIT License.
+- Releases for Linux, Windows and macOS are built on GitHub, with checksums.
+- The documentation has pictures, in the Help window too, and is copied to the wiki.
+
+### Changed: builds
+- A build is kept only after it has run a few commands and opened its window.
+- The macOS build is an application. On Windows a double-click shows no console, and commands in a terminal print as before.
+- On Linux the binary uses the system's own font libraries, so a newer system's font settings work.
+- Files and output are UTF-8 on every system.
+- On macOS, ffmpeg from Homebrew is found when the application is opened from the Finder.
 
 ### Added: characters
 - A character any scene can use has a folder in the project's `characters/`, with its pictures, masks and views. `character new WHO --from SCENE` makes one from a scene, and leaves the scene as it was.

@@ -7,6 +7,8 @@ from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, Qt, Signal
 
+from .. import debuglog
+
 
 class Job(QObject):
     line = Signal(str)
@@ -51,7 +53,10 @@ class Job(QObject):
             box, ready = [], threading.Event()
             self._asked.emit((ask, text, secret, box, ready))
             ready.wait()
-            return box[0] if box else None
+            got = box[0] if box else None
+            if secret:
+                debuglog.secret(got)
+            return got
 
         return question
 

@@ -1,7 +1,8 @@
 # Project and scene files
 
 A project has scenes, each one film. A scene is made of parts, in order. Both
-files are YAML.
+files are YAML. In the window, both are forms with a field for each setting below:
+see [The window](window.md#the-form). This page is the reference for either way.
 
 Places in a picture are percentages of it: `[50, 50]` is the middle, `[0, 0]`
 the top left. Times are seconds.
@@ -13,8 +14,8 @@ A line of dialogue that contains `:` `#` `?` or quotes goes in `"quotes"`.
 What every scene shares.
 
 ```yaml
-name: Kumo Crew
-subtitle: Honest Outlaws
+name: Dockside
+subtitle: Nothing to declare
 targets: [youtube]               # what films are for: see targets.md
 size: [1920, 1080]               # when there are no targets
 fps: 30
@@ -26,25 +27,25 @@ fonts:                           # .ttf or .otf; Cutaway has its own for any lef
   credits: fonts/credits.ttf
 
 cast:
-  merrick:
-    name: Merrick                # shown in captions
+  otto:
+    name: Otto                   # shown in captions
     color: '#8fe08a'
     face: hidden                 # hidden | seen; see Conversations
     filter: helmet               # helmet | radio | tannoy
     scratch: en-us+m3            # placeholder voice
-    role: Bounty hunter          # these three go with films: see publishing.md
-    about: Mostly harmless.
-    portrait: art/merrick.png
+    role: Passenger              # these three go with films: see publishing.md
+    about: He has a ticket somewhere.
+    portrait: art/otto.png
 
 channels: {youtube: 'https://www.youtube.com/@example'}
 
 views: {}                        # views any scene can use
 
-pronounce: {CMDR: Commander}     # written: spoken
+pronounce: {Cpt: Captain}        # written: spoken
 
 look: {shake: 4, vignette: 0.42, contrast: 1.0, warmth: 0, lift: 0, caption_size: 54, caption_bottom: 6.5}
 pace: {gap: 0.35, hold_seen: 2.8}
-sound: {room: bar, loudness: -16, room_level: 1, voice_level: 1}
+sound: {room: hangar, loudness: -16, room_level: 1, voice_level: 1}
 
 palette: {red: '#ff4a38'}        # names for colours, to use in cards
 cards: {}                        # see cards.md
@@ -63,19 +64,19 @@ last), `reading` (characters a second for lines with no voice), `hold_hidden`,
 ## scene.yaml
 
 ```yaml
-title: Definitely a rescue
+title: Low tide
 number: 2
-description: Nyah wakes up somewhere else.   # goes with the film
-tags: [bar]
+description: The ship leaves without him.    # goes with the film
+tags: [harbour]
 
 views:
-  nyah-close: {shot: '094453', who: nyah, focus: [41, 52], zoom: 1.7}
+  hana-close: {shot: hana_front, who: hana, focus: [45, 50], zoom: 1.7}
 
 parts:
   - name: first
-    view: nyah-close
+    view: hana-close
     lines:
-      - nyah: Morning, Commander.
+      - hana: Morning. You're still here.
 ```
 
 A scene can have its own `cards`, `palette`, `look`, `pace`, `sound`, `fonts` and
@@ -123,7 +124,7 @@ cutout:
   bokeh: 2.5                     # blurs what's behind
   sway: 0.12                     # degrees they lean, very slowly
   move: [-0.35, 0, 0.01]         # drift each second: right %, down %, growth
-  mask: masks/nyah.png           # your own mask, white where they are
+  mask: masks/hana.png           # your own mask, white where they are
 ```
 
 It works best on someone who stands out from a darker or plainer background.
@@ -136,7 +137,7 @@ Each has a `name` and one of `view`, `talk` or `card`.
 
 ```yaml
 - name: reveal
-  view: merrick-front            # one view throughout
+  view: otto-front               # one view throughout
   for: 5.4                       # at least this long
   effect: wake
   in: whip                       # cut | fade | whip
@@ -158,11 +159,11 @@ silence around them.
 
 ```yaml
 lines:
-  - nyah: You're finally awake.
-  - nyah (annoyed): Feet off the bar.       # a mood her voice has
-  - merrick: Sorry, CMDR.
-    say: Sorry, Commander.                  # spoken differently from the caption
-  - nyah: Again, please.
+  - hana: You're finally awake.
+  - hana (annoyed): Feet off the desk.      # a mood her voice has
+  - otto: Sorry, Cpt.
+    say: Sorry, Captain.                    # spoken differently from the caption
+  - hana: Again, please.
     take: 1                                 # another reading of the same words
     at: 3.2                                 # seconds into the part
     gap: 1.0                                # or a silence before it
@@ -179,13 +180,13 @@ lines:
 
 ```yaml
 - name: chat
-  talk: [two, nyah-close, nyah-side, merrick-front, glasses, sign]
+  talk: [both, hana-close, hana-side, otto-front, cat, sign]
   lines:
-    - merrick: So I was in distress.
-    - nyah: You were in an asteroid. Most of the way in.
-    - nyah: Look.
+    - otto: So where does it say no cats?
+    - hana: On the sign. The big one. You're leaning on it.
+    - hana: Look.
       view: sign                            # cut here for this line
-    - cut: glasses                          # a silent cut
+    - cut: cat                              # a silent cut
       for: 1.5
 ```
 

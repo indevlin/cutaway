@@ -2,20 +2,35 @@
 
 ## Installing
 
-Cutaway needs [ffmpeg](https://ffmpeg.org/download.html) and Python 3.11 or
-later. On Linux and macOS, from the source folder:
+Cutaway needs [ffmpeg](https://ffmpeg.org/download.html) on the computer. Everything else
+is in the download.
+
+1. Get the archive for your system from the
+   [releases page](https://github.com/indevlin/cutaway/releases) and unpack it.
+2. Open it:
+
+| | |
+|---|---|
+| Linux | `./install.sh` puts the `cutaway` command in `~/.local/bin` and an entry in the menu. Or run `./cutaway` where it is |
+| Windows | double-click `cutaway.exe`. If SmartScreen stops it, **More info**, then **Run anyway** |
+| macOS | move **Cutaway** to Applications and open it. The first time, macOS refuses: allow it under **System Settings > Privacy & Security**. It's for Apple silicon; on an Intel Mac, [build it](building.md) |
+
+The programs aren't signed with a Windows or Apple certificate, which is why those two ask.
+[How to check a download](building.md#checking-a-download).
+
+Then see that everything it needs is there:
 
 ```sh
-scripts/build.sh --deps --install    # the cutaway command, with the window and the terminal interface
 cutaway doctor
 ```
 
-The binary is also in `dist/`, to copy to another computer. On Windows, with ffmpeg on the
-PATH:
+On macOS the command is inside the application. To have it as `cutaway`:
 
 ```
-scripts\build.ps1 -Deps -Install
+sudo ln -s /Applications/Cutaway.app/Contents/MacOS/Cutaway /usr/local/bin/cutaway
 ```
+
+To run it from the source instead, or build it yourself: [Building it](building.md).
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
@@ -23,8 +38,9 @@ scripts\build.ps1 -Deps -Install
 | Placeholder speech (`--scratch`) | with espeak-ng | with espeak-ng | with espeak-ng |
 | Character voices | with an NVIDIA GPU | not tried | not tried |
 
-Cutaway is tested on Linux. Nothing in the rest of it is particular to Linux, but
-the other two have not been tried yet.
+Cutaway is made and used on Linux. Each release is built, started and given
+a few commands on all three before it's published, but hasn't been used for long on Windows
+or macOS.
 
 ## A folder for your work
 
@@ -49,10 +65,12 @@ the window's **Framing** tab, and write the scene in **Script**. The
 ## Three interfaces
 
 ```sh
-cutaway gui
-cutaway tui
-cutaway projects
+cutaway                # the window
+cutaway tui            # full screen in a terminal
+cutaway projects       # commands
 ```
+
+With no desktop to open a window on, as over SSH, `cutaway` lists its commands.
 
 They work on the same files, so you can change between them at any time, and
 edit the files yourself.

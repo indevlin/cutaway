@@ -4,7 +4,7 @@ A character that more than one scene uses has a folder in the project. Its name,
 pictures and framings are in there, and any scene can use them without copying anything.
 
 ```
-PROJECT/global/characters/nyah/
+PROJECT/global/characters/hana/
   character.yaml
   shots/                 her pictures
   looks/NAME/            pictures of her in another outfit
@@ -12,28 +12,28 @@ PROJECT/global/characters/nyah/
 ```
 
 ```yaml
-name: Nyah Prince                # shown in captions
+name: Hana Reyes                 # shown in captions
 color: '#f2a6ff'
-role: Bartender                  # these three go on the cast list
-about: She remembers everything.
-portrait: nyah.webp              # beside this file, or in the project
+role: Harbour clerk              # these three go on the cast list
+about: She has seen every form there is.
+portrait: hana.webp              # beside this file, or in the project
 views:
-  close: {shot: '094453', focus: [41, 52], zoom: 1.7}
-  left: {shot: '094449', focus: [43, 52], zoom: 1.5}
+  close: {shot: hana_front, focus: [45, 50], zoom: 1.7}
+  left: {shot: hana_side, focus: [40, 50], zoom: 1.5}
 ```
 
 It also takes `face`, `filter` and `scratch`, as in [project.yaml](scenes.md). The folder's
 name is what lines call them, and the name of their [voice](voices.md).
 
-A view called `close` is `nyah-close` in a scene. `who` is the character unless it says
+A view called `close` is `hana-close` in a scene. `who` is the character unless it says
 otherwise.
 
 ```yaml
 parts:
-  - name: bar
-    talk: [nyah-close, nyah-left]
+  - name: desk
+    talk: [hana-close, hana-left]
     lines:
-      - nyah: Morning, Commander.
+      - hana: Morning. Next, please.
 ```
 
 A scene can define a view of the same name to have its own. Someone in one scene only can

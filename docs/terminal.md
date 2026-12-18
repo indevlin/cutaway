@@ -3,6 +3,8 @@
 `cutaway tui`. Scenes are on the left; the arrow keys move between them. Pictures
 open in whatever your desktop shows them with.
 
+![A scene's plan in the terminal](images/terminal.png)
+
 | Key | |
 |---|---|
 | n | new scene |

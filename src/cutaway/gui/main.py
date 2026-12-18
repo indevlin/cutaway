@@ -23,6 +23,8 @@ from ..helpdocs import book
 from ..model import Scene, SceneError, frozen_note, load, read_yaml
 from . import threads
 from .filepage import GLYPHS, FilePage, kind
+from ..forms import Known
+from .form import FormScript
 from .framing import Framing
 from .jobs import Jobs
 from .style import start
@@ -372,7 +374,7 @@ class Voices(QWidget):
         self.tree.clear()
         cast = [*map(str, read_yaml(project / 'project.yaml').get('cast') or {}), *(p.parent.name for p in sorted(layout.place(project, 'characters').glob('*/character.yaml')))]
         own = layout.place(project, 'voices')
-        folders = {p.parent.name: p.parent for root in (config.shared_voices(), own) for p in root.glob('*/voice.yaml')}
+        folders = {p.parent.name: p.parent for root in (config.shared_voices(), own) if root for p in root.glob('*/voice.yaml')}
         for who in dict.fromkeys([*cast, *folders]):
             v = voices.Voice(folders.get(who, own / who))
             shared = v.folder.parent != own and v.path.is_file()
@@ -538,7 +540,7 @@ class MainWindow(QMainWindow):
         for signal in (self.watcher.fileChanged, self.watcher.directoryChanged):
             signal.connect(lambda _: self.settling.start())
 
-        self.tree = Tree()
+        self.tree = Tree(pick_all=True, takes_files=True)
         self.tree.picked.connect(self.picked)
         self.tree.dropped.connect(self.drop)
         self.tree.brought.connect(lambda given, where: self.bring([Path(g) for g in given], Path(where)))
@@ -580,7 +582,7 @@ class MainWindow(QMainWindow):
 
         self.preview, self.framing, self.films = Preview(self), Framing(self), Films(self)
         self.framing.saved.connect(lambda: self.reread(force=True))
-        self.script = Script(self, lambda p: load(p))
+        self.script = FormScript(self, lambda p: load(p), lambda: Known(self.project, self.scene))
         self.board = Picture()
         board = QWidget()
         bl = QVBoxLayout(board)
@@ -594,7 +596,7 @@ class MainWindow(QMainWindow):
         for w, name in ((self.preview, 'Preview'), (self.script, 'Script'), (self.framing, 'Framing'), (board, 'Storyboard'), (self.films, 'Films')):
             self.scene_tabs.addTab(w, name)
         self.scene_tabs.currentChanged.connect(lambda n: self.draw_board(False) if n == 3 else None)
-        self.project_script = Script(self, self.read_project)
+        self.project_script = FormScript(self, self.read_project, lambda: Known(self.project))
         self.cards, self.voices = Cards(self), Voices(self)
         self.project_tabs = QTabWidget()
         for w, name in ((self.project_script, 'Project file'), (self.cards, 'Cards'), (self.voices, 'Voices')):
@@ -684,11 +686,41 @@ class MainWindow(QMainWindow):
             ('Write the files for a website', '', lambda: self.command('write the files for a website', ['export', str(self.scene)], self.reread), 1), None,
             ('Make it the template for new scenes', '', lambda: self.command('template', ['template', 'save', str(self.scene), '--project', self.project.name]), 1),
             ('Empty its cache', '', lambda: self.command('empty the cache', ['clean', f'{self.project.name}/{self.scene.name}']), 1)))
+        self.theme_menu()
         pages = book().pages()
         menu('&Help', (
             ('Contents', 'F1', self.help), ('Search…', 'Ctrl+Shift+H', lambda: self.help(search=True)), None, *((p.title, '', lambda n=p.name: self.help(n)) for p in pages[1:]), None,
             ('Check the installation', '', lambda: self.command('check the installation', ['doctor'])),
-            (f'About {NAME}', '', lambda: QMessageBox.about(self, f'About {NAME}', f'{NAME} {__version__}\n\nFilms made from still pictures.\nIndevlin, LLC · indevlin.com'))))
+            (f'About {NAME}', '', self.about)))
+
+    def theme_menu(self) -> None:
+        from PySide6.QtGui import QActionGroup
+
+        from . import style
+
+        m = self.menuBar().addMenu('&View')
+        sub = m.addMenu('Colours')
+        group = QActionGroup(self)
+        now = style.chosen()
+        for value, title in (('system', 'Same as the desktop'), ('light', 'Light'), ('dark', 'Dark')):
+            a = QAction(title, self, checkable=True)
+            a.setChecked(value == now)
+            a.triggered.connect(lambda _=False, v=value: self.set_theme(v))
+            group.addAction(a)
+            sub.addAction(a)
+
+    def set_theme(self, choice: str) -> None:
+        from . import style
+
+        style.remember(choice)
+        if style.resolve(choice) != style.SCHEME:
+            QMessageBox.information(self, NAME, f'{NAME} uses these colours from the next time it opens.')
+
+    def about(self) -> None:
+        from ..legal import DISCLAIMER
+
+        QMessageBox.about(self, f'About {NAME}', f'<b>{NAME} {__version__}</b><p>Films made from still pictures.<br>Indevlin, LLC · '
+                          f'<a href="https://www.indevlin.com">indevlin.com</a></p><p>MIT License.</p><p style="font-size:small">{DISCLAIMER}</p>')
 
     def help(self, page: str = '', search: bool = False) -> None:
         from .help import HelpWindow

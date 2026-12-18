@@ -1,8 +1,10 @@
 # The window
 
-`cutaway gui`, or `cutaway gui SCENE`. On the left are your projects, with their scenes
+`cutaway` by itself opens it, and `cutaway gui SCENE` opens it at a scene. On the left are your projects, with their scenes
 and every file in them. Click a scene to work on it, a project for what its scenes share,
 or a file to see it.
+
+![The window, with a scene's preview](images/window.png)
 
 ## The list on the left
 
@@ -34,8 +36,10 @@ Renaming a scene renames its films, poster and transcript too. A website that ha
 taken it in knows it by its old name.
 
 Some files keep their names because Cutaway finds them by them: `shots`, speech in `lines/`,
-films, and voices. 
+films, and voices.
 A folder shows its pictures side by side, and text can be edited in place.
+
+![A scene's pictures](images/files.png)
 
 ## A scene
 
@@ -46,10 +50,43 @@ beside the buttons picks which [target](targets.md) everything below is for.
 cut from the list. Double-click a cut to see where it's written. **Save this
 frame** puts it in `render/`, without its caption.
 
-**Script** is `scene.yaml`. Save checks it and says what's wrong with it. If a
+**Script** is `scene.yaml`, as a form. Save checks it and says what's wrong with it. If a
 file changed outside while you were typing, Save asks before writing over it.
 
+![The Script tab](images/script.png)
+
+### The form
+
+Every setting has a field, and everything nested folds away under its own heading:
+the scene, its views, its parts, each part's lines and sounds, and so on down. A folded
+heading says what's in it, such as `hana (annoyed): Then whose is it?` for a line.
+
+- **Add** puts a new one at the end of a list; the arrows move one up or down, and the
+  bin removes it.
+- Dropdowns start on **none** and list everything there is to choose: the scene's and
+  project's views, the cast, cards, card styles, sounds, pictures, effects, rooms and
+  moves. Where a name of your own can go, such as a sound file, it can be typed.
+- A field left on **none** isn't written, so the project's setting or Cutaway's own
+  is used.
+- The dropdown at the top of a part makes it **One view**, a **Conversation** or a
+  **Card**; at the top of a line, a **Line**, **Pause**, **Cut** or **Sound**. What the
+  two have in common is kept when it changes.
+- A card's settings change with its style, and each says what it is when left out.
+- A setting the form has no field for is kept, under **Other settings**.
+
+Numbers that aren't numbers are marked, and Save says where. Double-clicking a cut in
+**Preview** opens its part.
+
+The form writes YAML laid out as these pages show it. Comments can't be kept: a file
+that has any says so above the form, and Save asks once before leaving them out.
+
+**Edit as text** shows the file itself, and keeps comments and layout exactly as written;
+**Edit as form** goes back. Changes not yet saved go with you either way. The choice is
+kept for next time. A file that isn't valid YAML opens as text, and says why.
+
 **Framing** makes views by eye:
+
+![The Framing tab](images/framing.png)
 
 1. Pick a picture.
 2. Click to aim the camera. Scroll to zoom.
@@ -61,8 +98,12 @@ its framing for upright films is changed.
 
 **Storyboard** has every cut on one sheet.
 
+![The Storyboard tab](images/storyboard.png)
+
 **Films** has one row for each target: whether it's rendered, and where it was
 uploaded. Type or paste the address there once it is.
+
+![The Films tab](images/films.png)
 
 ## The buttons
 
@@ -77,10 +118,20 @@ They run one after another. **Output** shows what they print, and **Stop** ends 
 
 ## A project
 
-**Project file** is `project.yaml`. **Cards** shows each title card and freezes the
+**Project file** is `project.yaml`, as a form like the scene's: targets, cast, views,
+cards, palette, look, pace and sound, or **Edit as text**. **Cards** shows each title card and freezes the
 ones that are finished. **Voices** casts the characters: describe someone, make
 candidates, play them, and keep one. The menu under the candidates picks who or what makes them,
 and **set 2** is other ones. **Most like** says who in the cast each could be taken for.
+
+![The Cards tab](images/cards.png)
+
+## Light and dark
+
+**View → Colours** picks **Light**, **Dark**, or **Same as the desktop**, which is where
+it starts. When the desktop doesn't say, it's dark. The choice is kept, and used from
+the next time Cutaway opens. `CUTAWAY_THEME=light` or `dark` in the environment wins over it
+for that run. The dark colours are the same in Cutaway, Pressroom and Proprietor.
 
 ## Keys
 

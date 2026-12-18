@@ -1,5 +1,7 @@
 # Cutaway
 
+![A scene open in the window](images/window.png)
+
 Films made from still pictures. A scene is one text file: which picture, where
 the camera looks, and who says what. The same work can be done in the window, in
 a full-screen terminal interface, or as commands.
@@ -27,4 +29,6 @@ a full-screen terminal interface, or as commands.
 ## Reference
 
 - [Commands, folders and the config](usage.md)
+- [Building it, and releases](building.md)
 - [To do](todo.md)
+- [Problems, bug reports and the disclaimer](problems.md)

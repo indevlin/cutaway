@@ -3,7 +3,7 @@
     targets: [youtube, shorts]                 in project.yaml, or scene.yaml for that scene alone
     targets:
       youtube:
-      shorts: {captions: burn, views: {nyah: {zoom: 1.2}}}
+      shorts: {captions: burn, views: {hana: {zoom: 1.2}}}
       cinema: {size: [2048, 858], fps: 24}     one of your own
 
 The first is the main one. The others are extra versions of the same scene.

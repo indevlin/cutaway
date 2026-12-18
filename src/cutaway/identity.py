@@ -3,3 +3,4 @@
 NAME = 'Cutaway'
 SLUG = 'cutaway'
 ENV_PREFIX = SLUG.upper()
+ORG = 'Indevlin'
