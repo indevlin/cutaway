@@ -107,13 +107,10 @@ the tests need no GPU.
 
 ## Questions and bugs
 
-Run it with `--debug` to get a log to attach: it leaves out passwords, tokens and keys.
-See [docs/problems.md](docs/problems.md).
-
-
-Questions, bug reports and ideas are welcome on the Indevlin Discord,
-**[discord.indevlin.com](https://discord.indevlin.com)**, or by email to
-support@indevlin.com.
+Bugs and ideas go in [GitHub issues](https://github.com/indevlin/cutaway/issues/new/choose); questions are welcome on the
+Indevlin Discord, **[discord.indevlin.com](https://discord.indevlin.com)**, or by email to
+support@indevlin.com. Run it with `--debug` to get a log to attach: it leaves out passwords,
+tokens and keys. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/problems.md](docs/problems.md).
 
 ## License
 

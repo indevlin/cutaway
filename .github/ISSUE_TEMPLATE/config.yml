@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://discord.indevlin.com
+    about: Ask how to do something on the Indevlin Discord.
+  - name: Security problems
+    url: https://github.com/indevlin/cutaway/security/advisories/new
+    about: Report anything that could put people's data or computers at risk privately, not in a public issue.

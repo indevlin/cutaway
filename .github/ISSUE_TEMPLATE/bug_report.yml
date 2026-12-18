@@ -1,0 +1,78 @@
+name: Bug report
+description: Something in Cutaway doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Issues are public: leave out anything private.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`cutaway --version`, or Help → About in the window."
+      placeholder: "20261218"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Linux
+        - Windows
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: system-version
+    attributes:
+      label: System version
+      placeholder: Arch Linux, Windows 11 24H2, macOS 15…
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happened
+      multiple: true
+      options:
+        - The window
+        - The terminal interface
+        - A command
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include any message Cutaway showed, word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps from opening Cutaway, or the command you ran.
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Run Cutaway again with `--debug` and do the same thing; it prints where the log is.
+        The log leaves out passwords, keys and tokens, but it holds file names and paths, so read it before attaching it here.
+        To keep it private, email it to support@indevlin.com instead and say so here.
+      placeholder: Drag the log file here.
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked for an open issue about this and found none.
+          required: true
