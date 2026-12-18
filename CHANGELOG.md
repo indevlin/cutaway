@@ -1,10 +1,10 @@
 # cutaway CHANGELOG
 
-Last updated: 20261217
+Last updated: 20261218
 
 ---
 
-## Unreleased
+## Released in 20261218
 
 **20261218: Initial Public Release.** Everything below is part of it.
 
