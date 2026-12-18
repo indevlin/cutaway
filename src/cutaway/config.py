@@ -3,7 +3,8 @@
     ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME;
                                 ~/Library/Application Support/Cutaway or %LOCALAPPDATA%\\Cutaway elsewhere
       config.yaml
-      voice/  models/           the speech models and their Python environment
+      voice/  voice-voxcpm/     the speech models' Python environments
+      models/                   the speech models, and library/ for recorded voices
       cache/PROJECT/SCENE/      everything that can be made again
     ROOT/                       your work: the config's root
       voices/NAME/              voices any project can use
@@ -122,8 +123,8 @@ def cache() -> Path:
     return get('cache')
 
 
-def voice_env() -> Path:
-    return home() / 'voice'
+def voice_env(designer: str = 'qwen') -> Path:
+    return home() / ('voice' if designer == 'qwen' else f'voice-{designer}')
 
 
 def store(key: str, value: str) -> Path:

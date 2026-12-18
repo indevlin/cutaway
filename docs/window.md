@@ -79,7 +79,8 @@ They run one after another. **Output** shows what they print, and **Stop** ends 
 
 **Project file** is `project.yaml`. **Cards** shows each title card and freezes the
 ones that are finished. **Voices** casts the characters: describe someone, make
-candidates, play them, and keep one.
+candidates, play them, and keep one. The menu under the candidates picks who or what makes them,
+and **set 2** is other ones. **Most like** says who in the cast each could be taken for.
 
 ## Keys
 

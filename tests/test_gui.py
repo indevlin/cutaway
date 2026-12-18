@@ -274,3 +274,29 @@ def test_a_scene_made_in_the_window_is_ready(opened, monkeypatch):
     finish(w)
     assert threads.wait() and w.scene == ep.project_dir / 'scenes' / 'ep9'
     assert w.title.text() == '4. Made here' and not w.preview.picture.whole.isNull() and w.isEnabled()
+
+
+def test_casting_from_a_library(opened, speech_model, library, monkeypatch):
+    from cutaway import voices
+    from cutaway.gui import main
+
+    w, ep = opened
+    said = []
+    monkeypatch.setattr(main, 'warn', lambda _parent, *words: said.append(words))
+    folder = ep.project_dir / 'voices' / 'ada'
+    folder.mkdir(parents=True)
+    (folder / 'voice.yaml').write_text('description: Anyone.\nmoods: {calm: {text: "Evening, Commander. Mind the stool, it leans a bit."}}\n')
+    v = w.voices
+    v.show_project(ep.project_dir)
+    v.tree.setCurrentItem(v.tree.topLevelItem(0).child(0))
+    assert [v.source.itemData(n) for n in range(v.source.count())] == ['qwen', 'voxcpm', 'donated', 'accents'] and v.pitch.isHidden()
+    v.source.setCurrentIndex(v.source.findData('accents'))
+    assert not v.accent.isHidden() and not v.sex.isHidden()
+    v.sex.setCurrentIndex(v.sex.findData('woman'))
+    v.accent.setCurrentIndex(v.accent.findData('American'))
+    v.make()
+    finish(w)
+    assert not said and v.tries.rowCount() == 1 and v.tries.item(0, 2).text().startswith('accents:p308') and v.source.currentData() == 'accents'
+    v.tries.selectRow(0)
+    v.keep()
+    assert voices.Voice(folder).ready() and 'VCTK' in v.said.text()

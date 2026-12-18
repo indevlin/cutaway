@@ -22,7 +22,7 @@ from typing import Callable, Optional
 
 import yaml
 
-from . import config
+from . import casting, config
 from .identity import SLUG
 from .model import Scene, SceneError, Line, read_yaml
 from .sound import SR, load, save, trim
@@ -37,19 +37,24 @@ class VoiceError(RuntimeError):
     pass
 
 
-def voice_python() -> Path:
-    '''The Python that has the speech model.'''
-    return config.voice_env() / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+def voice_python(designer: str = 'qwen') -> Path:
+    '''The Python that has a speech model. Qwen's speaks the lines, whoever designed the voice.'''
+    return config.voice_env(designer) / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
 
 
 def worker_env() -> dict[str, str]:
     return {**os.environ, 'HF_HOME': str(config.get('models'))}
 
 
-def run_worker(task: str, jobs: list[dict], size: str = SIZE) -> list[dict]:
-    py = voice_python()
+def needs(designer: str) -> Path:
+    py = voice_python(designer)
     if not py.is_file():
         raise VoiceError(f'no voice environment at {py}; docs/voices.md sets it up')
+    return py
+
+
+def run_worker(task: str, jobs: list[dict], size: str = SIZE, designer: str = 'qwen') -> list[dict]:
+    py = needs(designer)
     with tempfile.TemporaryDirectory(prefix=f'{SLUG}-') as d:
         order, result = Path(d) / 'jobs.json', Path(d) / 'results.json'
         order.write_text(json.dumps({'task': task, 'size': size, 'jobs': jobs}), encoding='utf-8')
@@ -95,48 +100,124 @@ def auditions(voice: Voice, mood: str) -> Path:
     return config.cache() / owner / voice.id / mood
 
 
-def audition(voice: Voice, mood: str, text: str, count: int, seed: int, style: str = '') -> list[dict]:
-    '''Makes candidates for a clip. The calm one is designed from the description. Another mood is
-    spoken by the calm clip, so it stays the same person; with ``style`` it is designed again
-    with that direction added, which acts more and can drift, so each is scored against calm.'''
+def cast(voice: Voice) -> dict[str, Path]:
+    '''The calm clip of everyone else who has one, in the same project and in the shared voices.'''
+    found: dict[str, Path] = {}
+    for root in dict.fromkeys((voice.folder.parent, config.shared_voices() or voice.folder.parent)):
+        for p in sorted(root.glob('*/voice.yaml')):
+            other = Voice(p.parent)
+            if other.id != voice.id and other.ready():
+                found.setdefault(other.id, other.clip(HOME_MOOD))
+    return found
+
+
+def candidates(voice: Voice, mood: str) -> dict[str, dict]:
+    '''What is known of each audition there is, by its number.'''
     folder = auditions(voice, mood)
-    folder.mkdir(parents=True, exist_ok=True)
+    book = folder / 'candidates.json'
+    notes = json.loads(book.read_text(encoding='utf-8')) if book.is_file() else {}
+    before = {'text': (folder / 'text.txt').read_text(encoding='utf-8')} if (folder / 'text.txt').is_file() else {}
+    return {p.stem: notes.get(p.stem, before) for p in sorted(folder.glob('[0-9]*.wav'), key=lambda p: int(p.stem))}
+
+
+def nearest(found: dict) -> tuple[str, float]:
+    '''Who in the cast a candidate sounds most like, and how much.'''
+    return max((found.get('alike') or {'': 0.0}).items(), key=lambda x: x[1])
+
+
+def made_by(voice: Voice) -> str:
+    '''Where the voice was cast from.'''
+    return str((voice.moods.get(HOME_MOOD) or {}).get('made') or 'qwen')
+
+
+def audition(voice: Voice, mood: str, text: str, count: int, seed: int, style: str = '', source: str = '', add: bool = False, **wanted: str) -> list[dict]:
+    '''Makes candidates for a clip. The calm one is designed from the description, or is a person
+    from a library saying the text; ``source`` says which, and ``wanted`` what they should be like.
+    Another mood is spoken by the calm clip, so it stays the same person; with ``style`` it is
+    designed again with that direction added, which acts more and can drift, so each is scored
+    against calm. ``add`` keeps the candidates that are there already.'''
+    home = mood == HOME_MOOD
+    source, one = casting.split(source or (str(voice.data.get('from') or 'qwen') if home else made_by(voice).split(':')[0] if style else 'qwen'))
+    if not home and style and source not in casting.DESIGNERS:
+        raise VoiceError(f'{voice.id} was cast from a recording, so there is no description to act from. Write the text of {mood} so it is hard to say calmly, and leave out --act')
     language = voice.data.get('language', 'English')
-    out = [str(folder / f'{n + 1}.wav') for n in range(count)]
-    if mood == HOME_MOOD or style:
+    others = cast(voice) if home else {}
+    folder = auditions(voice, mood)
+    there = candidates(voice, mood) if add else {}
+    first = max(map(int, there), default=0)
+    work = {'language': language, 'others': {who: str(p) for who, p in others.items()}}
+    made, said = [source] * count, [{}] * count
+    if source not in casting.DESIGNERS:
+        if not home:
+            raise VoiceError(f'only {HOME_MOOD} is cast from a recording; the other moods are spoken by that voice')
+        chosen = casting.page(casting.people(source, one, wanted.get('pitch', ''), wanted.get('accent', ''), wanted.get('sex', '')), count, seed)
+        told = casting.words(chosen)
+        made, said = [f'{source}:{p.id}' for p in chosen], [{'about': p.about} for p in chosen]
+        jobs = [{'ref': str(p.path), 'ref_text': told[p.id], 'home': str(p.path), 'text': text, 'seed': 7, 'tries': 2, 'match': MATCH, **work} for p in chosen]
+        task = 'clone'
+    elif any(wanted.values()):
+        raise VoiceError(f'pitch, accent and sex pick from {" and ".join(casting.LIBRARIES)}; for {source}, put them in the description')
+    elif home or style:
         if not voice.data.get('description'):
             raise VoiceError(f'{voice.path} has no description')
         instruct = ' '.join(x for x in (voice.data['description'].strip(), style) if x)
-        jobs = [{'text': text, 'instruct': instruct, 'language': language, 'seed': seed + n, 'out': o} for n, o in enumerate(out)]
-        done = run_worker('design', jobs)
-        if mood != HOME_MOOD and voice.ready():
-            done = run_worker('compare', [{'home': str(voice.clip(HOME_MOOD)), 'audio': o} for o in out], voice.data.get('size', SIZE))
+        jobs = [{'text': text, 'instruct': instruct, 'language': language, 'seed': seed + n} for n in range(count)]
+        task = 'design'
     else:
         if not voice.ready():
             raise VoiceError(f'{voice.id} needs a {HOME_MOOD} clip first')
-        home = voice.clip(HOME_MOOD)
-        jobs = [{'ref': str(home), 'ref_text': voice.moods[HOME_MOOD]['text'], 'home': str(home), 'text': text, 'language': language,
-                 'seed': seed + n, 'tries': 1, 'match': 0.0, 'out': o} for n, o in enumerate(out)]
-        done = run_worker('clone', jobs, voice.data.get('size', SIZE))
-    (folder / 'text.txt').write_text(text, encoding='utf-8')
+        clip = str(voice.clip(HOME_MOOD))
+        jobs = [{'ref': clip, 'ref_text': voice.moods[HOME_MOOD]['text'], 'home': clip, 'text': text, 'seed': seed + n, 'tries': 1, 'match': 0.0, **work} for n in range(count)]
+        task = 'clone'
+    needs(source if task == 'design' else 'qwen')
+    folder.mkdir(parents=True, exist_ok=True)
+    if not add:
+        for p in [*folder.glob('[0-9]*.wav'), folder / 'candidates.json', folder / 'text.txt']:
+            p.unlink(missing_ok=True)
+    for n, job in enumerate(jobs):
+        job['out'] = str(folder / f'{first + n + 1}.wav')
+    size = voice.data.get('size', SIZE)
+    if task == 'design':
+        done = run_worker('design' if source == 'qwen' else f'design_{source}', jobs, designer=source)
+        calm = str(voice.clip(HOME_MOOD)) if not home and voice.ready() else ''
+        if calm or others:
+            scored = run_worker('compare', [{'home': calm, 'audio': j['out'], 'others': work['others']} for j in jobs], size)
+            done = [{**d, **x} for d, x in zip(done, scored)]
+    else:
+        done = run_worker(task, jobs, size)
+    done = [{**d, 'made': m, **about} for d, m, about in zip(done, made, said)]
+    notes = {**there, **{Path(d['out']).stem: {**{k: v for k, v in d.items() if k != 'out'}, 'text': text} for d in done}}
+    (folder / 'candidates.json').write_text(json.dumps(notes, indent=1, ensure_ascii=False), encoding='utf-8')
     return done
+
+
+def compare(found: list[Voice]) -> list[tuple[str, str, float]]:
+    '''Each pair of voices and how alike they are, the most alike first.'''
+    ready = [v for v in found if v.ready()]
+    jobs = [{'audio': str(v.clip(HOME_MOOD)), 'others': {w.id: str(w.clip(HOME_MOOD)) for w in ready[n + 1 :]}} for n, v in enumerate(ready[:-1])]
+    if not jobs:
+        raise VoiceError('comparing needs two voices with clips')
+    done = run_worker('compare', jobs)
+    return sorted(((v.id, who, how) for v, d in zip(ready, done) for who, how in d['alike'].items()), key=lambda x: -x[2])
 
 
 def keep(voice: Voice, mood: str, pick: str, text: str = '') -> Path:
     '''Makes an audition, or a recording of yours, the clip for a mood.'''
-    folder = auditions(voice, mood)
-    source = folder / f'{pick}.wav' if pick.isdigit() else Path(pick).expanduser()
+    source = auditions(voice, mood) / f'{pick}.wav' if pick.isdigit() else Path(pick).expanduser()
     if not source.is_file():
         raise VoiceError(f'{source} not found')
+    known = candidates(voice, mood).get(pick, {}) if pick.isdigit() else {'made': 'recording'}
+    text = text or known.get('text') or ((voice.moods.get(mood) or {}).get('text', '') if pick.isdigit() else '')
     if not text:
-        if not pick.isdigit():
-            raise VoiceError('a recording needs --text with the exact words spoken in it')
-        text = (folder / 'text.txt').read_text(encoding='utf-8')
+        raise VoiceError(f'{"a recording" if not pick.isdigit() else source} needs --text with the exact words spoken in it')
     x = trim(load(source).mean(axis=1))
     seconds = len(x) / SR
     if seconds < 3:
         raise VoiceError(f'{source.name} holds {seconds:.1f} s of speech; a clip needs at least 3')
     voice.moods[mood] = {**(voice.moods.get(mood) or {}), 'text': text}
+    voice.moods[mood].pop('made', None)
+    if mood == HOME_MOOD and known.get('made'):
+        voice.moods[mood]['made'] = known['made']
     voice.save()
     save(voice.clip(mood), x)
     return voice.clip(mood)

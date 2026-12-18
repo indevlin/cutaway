@@ -11,6 +11,8 @@ voice, adds captions and sound, and writes an .mp4 ready to upload.
   never back to the angle already showing.
 - Every character has one saved voice. Each new line is compared with it and
   tried again if it strays.
+- Voices are invented from a description by a choice of models, or cast from recordings of
+  people who agreed to it, and compared so that no two are mixed up.
 - Without voices it still works: captions are timed to be read.
 - One scene can be several films: a YouTube video, a Short, a Reel, a square post,
   each with its own framing where it needs one.
@@ -42,7 +44,7 @@ Character voices need a speech model as well: [docs/voices.md](docs/voices.md).
       render/                     the finished film
 
 ~/.local/share/cutaway/           the application's own files
-  config.yaml  voice/  models/
+  config.yaml  voice/  voice-voxcpm/  models/
   cache/                          everything that can be made again
 ```
 

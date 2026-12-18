@@ -79,6 +79,8 @@ cutaway voice audition hana annoyed --count 6 --act
 cutaway voice keep hana annoyed 2
 ```
 
+If she sounds like everyone else: [voices.md](voices.md#when-they-all-sound-the-same).
+
 The same for `otto`. This is only casting: it settles how they sound. Their
 lines are made in step 6.
 

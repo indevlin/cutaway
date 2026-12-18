@@ -28,8 +28,12 @@ folder.
 | `render SCENE [--target NAME\|--all] [--draft] [--open] [--captions burn\|file\|none] [--out FILE]` | makes the film |
 | `link SCENE [URL] [--target NAME] [--forget]` | where a film was uploaded |
 | `export [SCENE\|PROJECT]` | writes the [files for other programs](format.md) again |
-| `voice list` | the characters that have voices |
+| `voice list` | the characters that have voices, where from, and any credit they need |
+| `voice sources` | what voices can be cast from: [voices.md](voices.md#when-they-all-sound-the-same) |
+| `voice people [donated\|accents\|FOLDER] [--pitch P] [--accent A] [--sex S]` | who is in a library |
+| `voice compare` | how alike the cast's voices are |
 | `voice audition WHO [MOOD] [--count N] [--seed N] [--text WORDS] [--act] [--style NOTE]` | makes candidates for a voice clip |
+| `voice audition WHO --from SOURCE [--pitch P] [--accent A] [--sex S] [--add]` | the same, by another model or from recorded people; `--add` keeps the ones there are |
 | `voice play WHO [MOOD] [NUMBER\|kept]` | plays them |
 | `voice keep WHO MOOD NUMBER\|FILE` | makes one of them the clip |
 | `config [set KEY VALUE ...\|get KEY\|path\|init]` | shows or changes the config |
@@ -57,8 +61,8 @@ Support/Cutaway`, and on Windows in `%LOCALAPPDATA%\Cutaway`:
 ```
 ~/.local/share/cutaway/
   config.yaml
-  voice/                   the speech model's
-  models/                  the speech models
+  voice/  voice-voxcpm/    the speech models' environments
+  models/                  the speech models; library/ has recorded voices
   cache/PROJECT/SCENE/     drawn cuts, drafts, storyboards, auditions
 ```
 

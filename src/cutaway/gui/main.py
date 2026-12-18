@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .. import NAME, __version__, cardshop, checks, config, edit, files, layout, publish, render, targets, voices
+from .. import NAME, __version__, cardshop, casting, checks, config, edit, files, layout, publish, render, targets, voices
 from ..config import ConfigError
 from ..director import clock, plain, timeline
 from ..helpdocs import book
@@ -322,8 +322,8 @@ class Voices(QWidget):
         self.about = mono(QPlainTextEdit())
         self.about.setLineWrapMode(QPlainTextEdit.WidgetWidth)
         self.save_btn = button('Save', 'save', on_click=self.save)
-        self.tries = QTableWidget(0, 2)
-        self.tries.setHorizontalHeaderLabels(['Number', 'Length'])
+        self.tries = QTableWidget(0, 4)
+        self.tries.setHorizontalHeaderLabels(['Number', 'Length', 'From', 'Most like'])
         self.tries.horizontalHeader().setStretchLastSection(True)
         self.tries.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.tries.verticalHeader().setVisible(False)
@@ -334,15 +334,30 @@ class Voices(QWidget):
         self.count.setRange(1, 24)
         self.count.setValue(6)
         self.act = QCheckBox('Act it: follow the mood\'s style')
+        self.batch = QSpinBox()
+        self.batch.setRange(1, 999)
+        self.batch.setPrefix('set ')
+        self.batch.setToolTip('Another set is other voices. A set made again is the same ones.')
+        self.source = QComboBox()
+        self.source.setToolTip('Who or what makes the candidates: Help > Voices')
+        self.source.currentIndexChanged.connect(lambda *_: self.sourced())
+        self.pitch, self.accent, self.sex = QComboBox(), QComboBox(), QComboBox()
+        for box, every, names in ((self.pitch, 'Any pitch', casting.PITCHES), (self.accent, 'Any accent', casting.accents()), (self.sex, 'Anyone', ('woman', 'man'))):
+            box.addItem(every, '')
+            for name in names:
+                box.addItem(name.capitalize(), name)
+        self.add = QCheckBox('Add to the list')
         right = QVBoxLayout()
         right.addWidget(label('Who they are and what each clip says', 'section'))
         right.addWidget(self.about, 1)
         right.addLayout(hbox(label('voice.yaml', 'hint'), None, self.save_btn))
         right.addWidget(label('Candidates', 'section'))
         right.addWidget(self.tries, 1)
+        right.addLayout(hbox(self.source, self.sex, self.accent, self.pitch, None))
+        right.addLayout(hbox(self.count, self.batch, self.add, self.act, None))
         self.make_btn = button('Make candidates', 'users', 'primary', on_click=self.make)
         self.keep_btn = button('Keep this one', 'check', on_click=self.keep)
-        right.addLayout(hbox(self.make_btn, self.count, self.act, None, button('Play', 'play', on_click=self.play), self.keep_btn))
+        right.addLayout(hbox(self.make_btn, None, button('Play', 'play', on_click=self.play), self.keep_btn))
         self.said = label('', 'hint', True)
         right.addWidget(self.said)
         lay = QHBoxLayout(self)
@@ -377,10 +392,29 @@ class Voices(QWidget):
         self.tree.blockSignals(False)
         if self.tree.currentItem() is None and self.tree.topLevelItemCount():
             self.tree.setCurrentItem(self.tree.topLevelItem(0))
+        self.sources()
         self.picked()
         ready = voices.voice_python().is_file()
         self.make_btn.setEnabled(ready)
         self.said.setText('' if ready else 'The speech model is not set up: Help > Voices says how. Without it, films have captions timed to be read.')
+
+    def sources(self) -> None:
+        at = self.source.currentData()
+        self.source.blockSignals(True)
+        self.source.clear()
+        for name, what in (*casting.DESIGNERS.items(), *((n, f'Recorded: {x[1]}') for n, x in casting.LIBRARIES.items())):
+            there = casting.installed(name)
+            self.source.addItem(what + ('' if there else ' (not set up)'), name)
+            self.source.model().item(self.source.count() - 1).setEnabled(there)
+        self.source.setCurrentIndex(max(0, self.source.findData(at)))
+        self.source.blockSignals(False)
+        self.sourced()
+
+    def sourced(self) -> None:
+        name = self.source.currentData()
+        self.pitch.setVisible(name in casting.LIBRARIES)
+        self.accent.setVisible(name == 'accents')
+        self.sex.setVisible(name == 'accents')
 
     def picked_now(self) -> tuple:
         item = self.tree.currentItem()
@@ -396,14 +430,25 @@ class Voices(QWidget):
 
             self.about.setPlainText(v.path.read_text(encoding='utf-8') if v.path.is_file() else VOICE)
             self.about.document().setModified(not v.path.is_file())
+            if getattr(self, 'shown', None) != folder:
+                at = self.source.findData(str(v.data.get('from') or 'qwen').partition(':')[0])
+                self.source.setCurrentIndex(at if at >= 0 and self.source.model().item(at).isEnabled() else 0)
             self.shown = folder
         self.tries.setRowCount(0)
-        found = sorted(voices.auditions(v, mood).glob('[0-9]*.wav'), key=lambda p: int(p.stem)) if mood else []
-        for p in found:
+        home = mood == voices.HOME_MOOD
+        for w in (self.source, self.add):
+            w.setEnabled(home or not mood)
+        found = voices.candidates(v, mood) if mood else {}
+        for number, known in found.items():
+            p = voices.auditions(v, mood) / f'{number}.wav'
             r = self.tries.rowCount()
             self.tries.insertRow(r)
-            self.tries.setItem(r, 0, QTableWidgetItem(p.stem))
-            self.tries.setItem(r, 1, QTableWidgetItem(f'{p.stat().st_size / 2 / 24000:.1f} s'))
+            who, how = voices.nearest(known)
+            seconds = known.get('seconds') or p.stat().st_size / 2 / 24000
+            like = f'{who}, {how:.2f}' + (' (close)' if how >= voices.MATCH else '') if who else f'{known["match"]:.2f} to {voices.HOME_MOOD}' if not home and 'match' in known else ''
+            for n, text in enumerate((number, f'{seconds:.1f} s', known.get('made', '') + (f'   {known["about"]}' if known.get('about') else ''), like)):
+                self.tries.setItem(r, n, QTableWidgetItem(text))
+        self.tries.resizeColumnsToContents()
         self.keep_btn.setEnabled(bool(found))
 
     def save(self) -> None:
@@ -431,7 +476,14 @@ class Voices(QWidget):
             return
         if self.about.document().isModified():
             self.save()
-        args = ['voice', 'audition', folder.name, mood, '--count', str(self.count.value()), *(['--act'] if self.act.isChecked() else []), *self.where()]
+        args = ['voice', 'audition', folder.name, mood, '--count', str(self.count.value()), '--seed', str(self.batch.value() if self.source.currentData() in casting.LIBRARIES else 1 + (self.batch.value() - 1) * 100), *self.where()]
+        if mood == voices.HOME_MOOD:
+            args += ['--from', self.source.currentData(), *(['--add'] if self.add.isChecked() else [])]
+            for flag, box in (('--pitch', self.pitch), ('--accent', self.accent), ('--sex', self.sex)):
+                if not box.isHidden() and box.currentData():
+                    args += [flag, box.currentData()]
+        elif self.act.isChecked():
+            args.append('--act')
         self.window_.command(f'candidates for {folder.name}, {mood}', args, lambda: self.show_project(self.project))
 
     def play(self) -> None:
@@ -458,6 +510,8 @@ class Voices(QWidget):
         self.about.document().setModified(False)
         self.shown = None
         self.show_project(self.project)
+        owed = casting.credit(voices.made_by(voices.Voice(folder)))
+        self.said.setText(f'{folder.name} needs a credit where the film is shown: {owed}' if owed and mood == voices.HOME_MOOD else '')
 
 
 class MainWindow(QMainWindow):

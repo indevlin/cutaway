@@ -4,8 +4,10 @@ Each character gets one voice, invented from a written description and saved as
 a short clip. Every line they ever say is spoken from that clip, on your own
 machine, with nothing to pay and nobody to schedule.
 
-The model is Qwen3-TTS (Apache 2.0). It runs here in its own environment, so it
-can't disturb the rest of your system.
+A voice can be invented from a description by either of two models, or cast from a
+recording of someone who agreed to it. Whichever it was, Qwen3-TTS (Apache 2.0) speaks
+the lines. The models run in environments of their own, so they can't disturb the rest of
+your system.
 
 ## What you need
 
@@ -13,7 +15,7 @@ can't disturb the rest of your system.
 |---|---|
 | GPU | NVIDIA with 8 GB. 6 GB is tight; see [Memory](#memory) |
 | Driver | 580 or later |
-| Disk | about 15 GB: 5 for the environment, the rest for two speech models |
+| Disk | about 15 GB: 5 for the environment, the rest for two speech models. `--voxcpm` adds roughly 10, `--library` 2 |
 | Time | the download, then roughly an hour of listening to cast four voices |
 
 ```sh
@@ -30,6 +32,14 @@ cd ~/projects/indevlin/cutaway            # this checkout
 scripts/build.sh --deps --install
 scripts/install-voices.sh
 cutaway doctor
+```
+
+That's enough to cast and speak. For more voices to choose from:
+
+```sh
+scripts/install-voices.sh --voxcpm      # a second model that invents voices
+scripts/install-voices.sh --library     # recordings to cast from
+cutaway voice sources                   # what there is, and what's set up
 ```
 
 `install-voices.sh` makes a Python 3.12 environment in
@@ -63,8 +73,8 @@ A description:
 
 ```yaml
 description: >-
-  Female, about 40, low alto. A bartender who has worked every late shift for
-  twenty years: dry, unhurried, slightly smoky, with a light Northern English accent.
+  Woman of 55, low alto with some grain in it, Northern English accent. Dry and
+  unhurried: a bartender who has heard every excuse, talking to a regular.
 moods:
   calm:
     text: Evening, Commander. Take a seat, mind the stool, it leans a bit.
@@ -80,12 +90,67 @@ cutaway voice keep nyah calm 3
 ```
 
 None of them right? `--seed 100` gives six different ones. If they're all wrong
-in the same way, change the description. Age, pitch, pace, accent and attitude
-all count.
+in the same way, change the description, or [cast from somewhere else](#when-they-all-sound-the-same).
 
 `keep` writes `nyah/calm.wav` beside the description. **That file is the voice.**
 Back it up; replacing it changes how she sounds from then on. The auditions
 are in the cache, and go when it's emptied.
+
+### When they all sound the same
+
+Qwen3-TTS invents a narrow range of women, narrowest when they're young: other models do better,
+and real people better still. In order of effort:
+
+**Change the description.** 15 to 40 words that settle several things at once:
+
+| Say | Such as | Rather than |
+|---|---|---|
+| an age in years, 50 or over for weight | woman of 62 | mature |
+| pitch and texture | low contralto, a little grain | warm, smoky, sultry |
+| where she's from | Black American woman from Memphis; Glaswegian; Lagos-born | exotic |
+| who she's talking to, and why | a mother who has caught her grown son lying | stern |
+| pace | slow, exact, long pauses | confident |
+
+**Use the other model.** The same description, put beside the first ones:
+
+```sh
+cutaway voice audition odile --count 6
+cutaway voice audition odile --count 6 --from voxcpm --add
+```
+
+**Cast a person.** The candidates are people from a library, each saying her text:
+
+```sh
+cutaway voice audition odile --from donated --pitch low --count 8
+cutaway voice audition odile --from donated --pitch low --count 8 --seed 2    # the next eight
+cutaway voice audition odile --from accents --accent Indian --sex woman
+cutaway voice audition odile --from ~/aunt.wav                                # your own recording
+```
+
+| `--from` | Who | Known about them | Credit |
+|---|---|---|---|
+| `qwen`, `voxcpm` | invented | your description | none |
+| `donated` | 228 people who gave their voices for this, CC0 | pitch | none |
+| `accents` | 108 speakers from the VCTK Corpus, CC BY 4.0, most in their twenties | age, sex, accent, place, pitch | needed |
+| a recording, or a folder of them | people who agreed to it | pitch | up to them |
+
+`--pitch` is `deep`, `low`, `middle`, `high`, or a range in Hz such as `150-190`. Women mostly
+speak between 165 and 255, men between 85 and 155; a low woman is `low`. Nobody wrote
+down the ethnicity of anyone in either library, so casting for that is done by ear.
+`cutaway voice people accents` lists everyone.
+
+The description isn't used for a recorded person. Nor is `--act` for their other moods: write
+text that's hard to say calmly. `voice keep` says when a credit is owed, and `voice list` after
+that. `from: voxcpm` in a voice.yaml is the same as typing it.
+
+### Telling them apart
+
+Each candidate is compared with everyone already cast: `most like hana, 0.82`. At 0.75 or more
+the two are easily mixed up. For the whole cast:
+
+```sh
+cutaway voice compare
+```
 
 ## 3. Add moods
 
@@ -141,7 +206,7 @@ words, mood or voice change. Back that folder up too.
 | Rushed | split it into two lines, or put a comma or … where the breath goes |
 | You'd rather do it yourself | record it into `lines/`, then `say: mine.wav` |
 
-To use a recorded person as a voice, with their permission:
+To use a recording itself as the clip, with the person's permission:
 `cutaway voice keep bob calm bob.wav --text "Exactly what the recording says."`
 
 ## Memory
@@ -154,6 +219,9 @@ With a 6 GB card, or an out of memory error, add `size: 0.6B` to a voice.yaml.
 Lines then use the smaller model. Auditions without `--act` do too; designing a
 voice always needs the 1.7B one, so close everything else for that. Changing
 the size generates that character's lines again.
+
+VoxCPM2's makers give it as about 8 GB. With less free than it needs, Cutaway makes its
+candidates on the CPU, slowly. It is only used for casting.
 
 ## Uploading
 

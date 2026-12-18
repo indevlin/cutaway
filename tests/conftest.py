@@ -63,11 +63,28 @@ def studio(tmp_path, font, monkeypatch):
 
 @pytest.fixture
 def speech_model(tmp_path, monkeypatch):
-    '''A voice environment whose model is the one in stubs/.'''
-    py = tmp_path / 'home' / 'voice' / 'bin' / 'python'
-    py.parent.mkdir(parents=True)
-    py.write_text(f'#!/bin/sh\nPYTHONPATH={HERE / "stubs"} exec {sys.executable} "$@"\n')
-    py.chmod(0o755)
+    '''Voice environments whose models are the ones in stubs/.'''
+    for name in ('voice', 'voice-voxcpm'):
+        py = tmp_path / 'home' / name / 'bin' / 'python'
+        py.parent.mkdir(parents=True)
+        py.write_text(f'#!/bin/sh\nPYTHONPATH={HERE / "stubs"} exec {sys.executable} "$@"\n')
+        py.chmod(0o755)
     log = tmp_path / 'models.log'
     monkeypatch.setenv('STUB_LOG', str(log))
     return log
+
+
+@pytest.fixture
+def library(tmp_path):
+    '''Recordings to cast from: six donated voices, and four speakers with accents.'''
+    from cutaway import sound
+
+    top = tmp_path / 'home' / 'models' / 'library'
+    for n, name in enumerate(('0a67', '1410', '1dd0', '2181', '245e', '29da')):
+        (top / 'voice-donations').mkdir(parents=True, exist_ok=True)
+        sound.save(top / 'voice-donations' / f'{name}.wav', 0.3 * sound.sine(100 + 25 * n, 4))
+    for name, hz in (('p308', 210), ('p315', 115), ('p248', 190), ('p225', 220)):
+        (top / 'vctk').mkdir(parents=True, exist_ok=True)
+        for end, pitch in (('', hz / 1.5), ('_enhanced', hz)):
+            sound.save(top / 'vctk' / f'{name}_023{end}.wav', 0.3 * sound.sine(pitch, 4))
+    return top

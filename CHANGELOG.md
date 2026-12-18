@@ -6,6 +6,18 @@ Last updated: 20261216
 
 ## Unreleased
 
+### Added: casting
+- `voice audition --from` picks what makes the candidates: `qwen` as before, `voxcpm`, a second model that works from the description, `donated` or `accents`, which are recordings of people, or a recording of your own.
+- `--pitch`, `--accent` and `--sex` pick among recorded people, and `voice people` lists them. What a recording says is written down by itself.
+- Each candidate says who in the cast it sounds most like. `voice compare` does it for everyone.
+- `--add` keeps the candidates that are there, to hear two sources side by side.
+- `from:` in voice.yaml sets a voice's source. A kept clip records where it was `made`, and `voice list` gives the credit it needs.
+- The window's Voices page has all of this, and makes other candidates with **set 2**, where it made the same ones again.
+- `scripts/install-voices.sh --voxcpm`, `--library` and `--all`.
+
+### Changed
+- A smaller set of candidates no longer leaves old ones from a bigger set behind it.
+
 ### Added: characters
 - A character any scene can use has a folder in the project's `characters/`, with its pictures, masks and views. `character new WHO --from SCENE` makes one from a scene, and leaves the scene as it was.
 - A look is a character in another outfit, from the scene numbered in its `from`, or where a scene asks for it.

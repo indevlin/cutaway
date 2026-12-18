@@ -1,8 +1,10 @@
 '''Just enough of torch for voice_worker.py.'''
 
+import os
+
 import numpy as np
 
-float32, bfloat16 = 'float32', 'bfloat16'
+float32, float16, bfloat16 = 'float32', 'float16', 'bfloat16'
 seeds = []
 
 
@@ -27,7 +29,13 @@ def dot(a, b):
 
 
 class cuda:
-    is_available = staticmethod(lambda: False)
+    is_available = staticmethod(lambda: 'STUB_SMALL_GPU' in os.environ)
+    manual_seed_all = staticmethod(manual_seed)
+    empty_cache = staticmethod(lambda: None)
+    max_memory_allocated = staticmethod(lambda: 0)
+
+    class OutOfMemoryError(RuntimeError):
+        pass
 
 
 class nn:

@@ -30,7 +30,7 @@ cutaway = "cutaway.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cutaway = ["fonts/*", "styles/*.yaml", "gui/icons/*.svg"]
+cutaway = ["data/*.yaml", "fonts/*", "styles/*.yaml", "gui/icons/*.svg"]
 
 [tool.setuptools.dynamic]
 version = { file = "version" }

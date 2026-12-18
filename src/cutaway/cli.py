@@ -11,7 +11,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import NAME, SLUG, __version__, cardshop, characters, checks, config, files, layout, picker, publish, styles, targets, voices
+from . import NAME, SLUG, __version__, cardshop, casting, characters, checks, config, files, layout, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
@@ -151,7 +151,8 @@ parts:
 
 VOICE = '''\
 description: >-
-  Who this is, in words: sex, age, pitch, pace, accent and attitude.
+  Who this is, in 15 to 40 words: sex, age in years, pitch, texture, pace, accent, and who
+  they are to the person they're talking to.
 moods:
   calm:
     text: Two or three sentences in character, for the first clip to say.
@@ -536,7 +537,29 @@ def cmd_voice(a) -> int:
             for folder in sorted(p.parent for p in root.glob('*/voice.yaml')):
                 v = Voice(folder)
                 ready = [m for m in v.moods if v.ready(m)]
-                print(f'  {v.id:16} ' + (', '.join(ready) or 'described, no clips yet'))
+                made = str((v.moods.get(voices.HOME_MOOD) or {}).get('made') or '')
+                print(f'  {v.id:16} ' + (', '.join(ready) or 'described, no clips yet') + c('2', f'   from {made}' if made and ready else ''))
+                if ready and casting.credit(made):
+                    print(f'  {"":16} credit: {casting.credit(made)}')
+        return 0
+    if a.action == 'sources':
+        for name, what in casting.DESIGNERS.items():
+            print(f'  {name:9} {what}' + ('' if casting.installed(name) else c('33', '   not set up')))
+        for name, (_, what, credit) in casting.LIBRARIES.items():
+            there = casting.installed(name)
+            print(f'  {name:9} {what}' + (f': {len(casting.recordings(name))}' if there else c('33', '   not downloaded')) + (f'; credit {credit}' if credit else ''))
+        print('  FILE      a recording, or a folder of them, from people who agreed to it')
+        return 0
+    if a.action == 'people':
+        name, one = casting.split(a.who or 'donated')
+        for p in sorted(casting.people(name, one, a.pitch, a.accent, a.sex), key=lambda p: p.pitch):
+            print(f'  {name}:{p.id:6} {p.about}' if name != 'file' else f'  {p.path}  {p.about}')
+        return 0
+    if a.action == 'compare':
+        roots = dict.fromkeys(filter(None, (own and layout.place(own, 'voices'), shared)))
+        found = {p.parent.name: Voice(p.parent) for root in reversed(roots) for p in sorted(root.glob('*/voice.yaml'))}
+        for one, other, how in voices.compare(list(found.values())):
+            print(f'  {how:.2f}  {one} and {other}' + (c('33', '   easily mixed up') if how >= voices.MATCH else ''))
         return 0
     if not a.who:
         fail(f'voice {a.action} needs a character')
@@ -564,15 +587,20 @@ def cmd_voice(a) -> int:
             fail(f'{v.path} has no text for {a.mood}; add it, or pass --text')
             return 1
         style = a.style if a.style is not None else (v.moods.get(a.mood) or {}).get('style', '') if a.act else ''
-        done = voices.audition(v, a.mood, text, a.count, a.seed, style or '')
+        done = voices.audition(v, a.mood, text, a.count, a.seed, style or '', a.source, a.add, pitch=a.pitch, accent=a.accent, sex=a.sex)
         for d in done:
-            print(f'  {d["out"]}   {d["seconds"]:.1f} s' + (f'   match {d["match"]:.2f}' if 'match' in d else ''))
+            who, how = voices.nearest(d)
+            print(f'  {d["out"]}   {d["seconds"]:.1f} s' + (f'   match {d["match"]:.2f}' if 'match' in d else '') + (f'   {d["made"]}' if a.mood == voices.HOME_MOOD else '')
+                  + (f' ({d["about"]})' if d.get('about') else '') + (c('33' if how >= voices.MATCH else '2', f'   most like {who}, {how:.2f}') if who else ''))
         ok(f'{SLUG} voice play {a.who} {a.mood}, then {SLUG} voice keep {a.who} {a.mood} NUMBER')
         return 0
     if not a.pick:
         fail('voice keep needs an audition number or a file')
         return 2
     ok(f'{a.who} {a.mood}: {voices.keep(v, a.mood, a.pick, a.text or "")}')
+    owed = casting.credit(str(v.moods[a.mood].get('made') or ''))
+    if owed:
+        warn(f'this voice needs a credit where the film is shown: {owed}')
     return 0
 
 
@@ -675,6 +703,8 @@ def cmd_doctor(_a) -> int:
         return 1
     said = p.stdout.strip().splitlines()[-1]
     (warn if 'no CUDA' in said else ok)('voices      torch ' + said)
+    ready = [name for name in (*casting.DESIGNERS, *casting.LIBRARIES) if casting.installed(name)]
+    ok('casting     ' + ', '.join(ready))
     return 0 if good else 1
 
 
@@ -753,15 +783,20 @@ def parser() -> argparse.ArgumentParser:
     add('list', cmd_list, 'the moves, effects, rooms and sounds there are', False)
 
     p = add('voice', cmd_voice, 'make and keep character voices', False)
-    p.add_argument('action', choices=['list', 'audition', 'play', 'keep'])
-    p.add_argument('who', nargs='?')
+    p.add_argument('action', choices=['list', 'audition', 'play', 'keep', 'compare', 'sources', 'people'])
+    p.add_argument('who', nargs='?', help='a character; people: a library')
     p.add_argument('--project', default='', help='a project other than the one you are in')
     p.add_argument('--shared', action='store_true', help="a voice every project can use, in the root's voices/")
     p.add_argument('mood', nargs='?', default=voices.HOME_MOOD)
     p.add_argument('pick', nargs='?', help='keep: an audition number, or a recording; play: one audition, or kept')
     p.add_argument('--text', help='the words of the clip')
     p.add_argument('--count', type=int, default=4)
-    p.add_argument('--seed', type=int, default=1)
+    p.add_argument('--seed', type=int, default=1, help='another number gives other candidates')
+    p.add_argument('--from', dest='source', default='', metavar='SOURCE', help="qwen, voxcpm, donated, accents, donated:ID, or a recording (default: voice.yaml's from, else qwen)")
+    p.add_argument('--pitch', default='', help='from recordings: deep, low, middle, high, or a range in Hz such as 150-190')
+    p.add_argument('--accent', default='', help='from accents: American, Indian, Irish and so on')
+    p.add_argument('--sex', default='', choices=['', 'woman', 'man'], help='from accents')
+    p.add_argument('--add', action='store_true', help='keep the candidates there are, and add to them')
     p.add_argument('--act', action='store_true', help="design the mood again with the voice's style note for it")
     p.add_argument('--style', help='the same, with this direction')
     p = add('speak', cmd_speak, "generate the scene's missing lines")
