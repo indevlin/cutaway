@@ -6,6 +6,8 @@ Last updated: 20261217
 
 ## Unreleased
 
+**20261218: Initial Public Release.** Everything below is part of it.
+
 ### Added: the script as a form
 - In the window, **Script** and **Project file** are forms: a field for every setting, with views, parts, lines, sounds, cards, cast and targets folding away under their own headings. Add, remove and move up or down anywhere in a list.
 - Dropdowns start on none and list everything there is: views, cast, cards, card styles, sounds, pictures, effects, rooms and moves. A field on none isn't written.
@@ -21,7 +23,7 @@ Last updated: 20261217
 - `--debug` (or `CUTAWAY_DEBUG=1`) writes everything Cutaway does to a log file, and says where, leaving out passwords, keys, tokens and other secrets. See docs/problems.md.
 
 ### Added: disclaimer
-- **Help → About** and the README say Cutaway comes with no warranty and no liability.
+- **Help → About** and the new DISCLAIMER file say Cutaway comes with no warranty and no liability.
 
 ### Changed: documentation
 - Every command and option is documented, and a test keeps it so.
