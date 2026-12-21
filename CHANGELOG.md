@@ -4,7 +4,7 @@ Last updated: 20261221
 
 ---
 
-## Unreleased
+## Released in 20261221
 
 ### Changed: the window is built on indevlin-appkit
 - The window's frame, its look, Help, the `help` command and the debug log come from [indevlin-appkit](https://github.com/indevlin/indevlin-appkit), a submodule in `vendor/indevlin-appkit`, shared with Pressroom, Proprietor and Indevlin Game Studio. Clone with `--recurse-submodules`, or run `git submodule update --init` in a copy that has none.
