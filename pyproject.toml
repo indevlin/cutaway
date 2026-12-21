@@ -34,6 +34,11 @@ Changelog = "https://github.com/indevlin/cutaway/blob/main/CHANGELOG.md"
 [project.scripts]
 cutaway = "cutaway.cli:main"
 
+[tool.setuptools.package-dir]
+"" = "src"
+"indevlin.appkit" = "vendor/indevlin-appkit/src/indevlin/appkit"
+"indevlin.conduits" = "vendor/indevlin-conduits/src/indevlin/conduits"
+
 [tool.setuptools.packages.find]
 where = ["src", "vendor/indevlin-appkit/src", "vendor/indevlin-conduits/src"]
 
