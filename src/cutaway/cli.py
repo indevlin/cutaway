@@ -495,6 +495,34 @@ def export_files(what: str) -> Path:
     return scene
 
 
+def cmd_comic(a) -> int:
+    '''Comic pages: made from a scene's views and lines, or from pictures; then drawn.'''
+    from . import comic
+
+    scene = located(a.scene)
+    if not (scene / 'scene.yaml').is_file():
+        raise SceneError(f'{scene} has no scene.yaml: start it with {SLUG} new')
+    if a.action == 'list':
+        for p in comic.pages(scene):
+            page = comic.load(p)
+            print(f'{p.name:16} {len(page.panels)} panels, {len(page.bubbles)} bubbles')
+        return 0
+    if a.action == 'new':
+        made = [comic.from_pictures(scene, [Path(x) for x in a.pictures])] if a.pictures else comic.from_scene(load(scene))
+        for p in made:
+            ok(f'wrote {p}')
+        print(c('2', f'move the bubbles in the window (open the page), or in the file; then {SLUG} comic draw {a.scene}'))
+        return 0
+    drawn = comic.render_all(scene)
+    if not drawn:
+        fail(f'{scene.name} has no comic pages: {SLUG} comic new {a.scene}')
+        return 1
+    for p in drawn:
+        ok(f'drew {p}')
+    ok(f'wrote {publish.export(load(scene))}')
+    return 0
+
+
 def cmd_export(a) -> int:
     '''A scene, or every scene of a project.'''
     export_files(a.what)
@@ -843,6 +871,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('url', nargs='?', help='leave it out to list them')
     p.add_argument('--target', default='', metavar='NAME', help='which version (default: worked out from the address)')
     p.add_argument('--forget', action='store_true')
+    p = add('comic', cmd_comic, "comic pages from a scene's views and lines, or from pictures", False)
+    p.add_argument('action', choices=['new', 'draw', 'list'], help='new: make pages; draw: draw them for the website; list: say what there is')
+    p.add_argument('scene', help='SCENE or PROJECT/SCENE')
+    p.add_argument('pictures', nargs='*', help='new: pictures for a page, such as screenshots; without them, pages come from the scene')
     p = add('export', cmd_export, 'write the files a website is made from: poster, films, addresses, cast', False)
     p.add_argument('what', nargs='?', default='', help='SCENE, PROJECT or PROJECT/SCENE (default: the project you are in)')
     p = add('pressroom', cmd_pressroom, 'make or update the pages of a Pressroom site from a scene or project', False)

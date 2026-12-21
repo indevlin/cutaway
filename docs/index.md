@@ -20,6 +20,7 @@ a full-screen terminal interface, or as commands.
 - [Targets](targets.md): YouTube, Shorts, Reels, TikTok and shapes of your own
 - [Title cards](cards.md): styles, thumbnails, and making your own
 - [Voices](voices.md): setting up and using character voices
+- [Comic pages](comics.md): panels and speech bubbles from a scene or from screenshots
 
 ## Afterwards
 

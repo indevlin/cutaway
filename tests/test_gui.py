@@ -8,18 +8,21 @@ import yaml
 pytest.importorskip('PySide6')
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import (  # noqa: E402
+    QPoint,
+    QPointF,
+    QSettings,  # noqa: E402
+    Qt,
+)
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from PySide6.QtCore import QSettings  # noqa: E402
-
 from cutaway import config, publish  # noqa: E402
-from cutaway.identity import NAME  # noqa: E402
 from cutaway.camera import matrix  # noqa: E402
 from cutaway.gui import threads  # noqa: E402
 from cutaway.gui.main import MainWindow  # noqa: E402
 from cutaway.gui.style import start  # noqa: E402
+from cutaway.identity import NAME  # noqa: E402
 
 
 @pytest.fixture
@@ -482,3 +485,37 @@ def test_export_to_a_pressroom_site(opened, tmp_path, monkeypatch):
     finally:
         s.remove(f'pressroom_site/{ep.project_dir}')
         s.remove('pressroom_program')
+
+
+def test_a_comic_page_is_arranged_and_saved(opened, tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+
+    from cutaway import comic
+    from cutaway.gui import composer
+
+    w, ep = opened
+    shot = tmp_path / 'shot.png'
+    cv2.imwrite(str(shot), np.full((300, 400, 3), 120, np.uint8))
+    path = comic.from_pictures(ep.path.parent, [shot, shot])
+    page = comic.load(path)
+    page.bubbles.append(comic.Bubble(text='Hello.', box=[100, 100, 300, 120], tail=[250, 400]))
+    page.save()
+    w.open(ep.project_dir, ep.path.parent, path)
+    c = w.file_page.composer
+    assert w.file_page.body.currentWidget() is c and not c.dirty
+    [bubble] = c.items_of(composer.BubbleItem)
+    bubble.setPos(140, 160)
+    bubble.tail.setPos(50, 300)
+    assert c.dirty
+    monkeypatch.setattr(composer.QInputDialog, 'getMultiLineText', staticmethod(lambda *a: ('Hi there.', True)))
+    bubble.mouseDoubleClickEvent(None)
+    c.add_bubble('sound')
+    assert c.save() and not c.dirty
+    again = comic.load(path)
+    assert again.bubbles[0].box[:2] == [140, 160] and again.bubbles[0].tail == [190, 460] and again.bubbles[0].text == 'Hi there.'
+    assert [b.kind for b in again.bubbles] == ['speech', 'sound'] and len(again.panels) == 2
+    ran = []
+    monkeypatch.setattr(w, 'command', lambda title, args, done=None: ran.append(args))
+    c.draw()
+    assert ran == [['comic', 'draw', str(ep.path.parent)]]

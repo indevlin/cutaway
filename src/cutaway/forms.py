@@ -364,6 +364,22 @@ SOUND_ITEM = Group(
     convert=(lambda v: {'name': v} if isinstance(v, str) else (v or {}), lambda v: v),
 )
 SOUNDS = Items('Sounds', item=SOUND_ITEM, add='Add a sound', summary=sound_summary, new=lambda so_far: {'name': '', 'at': 0})
+MUSIC_ITEM = Group(
+    'Track',
+    fields=(
+        ('file', Choice('File', 'An audio file beside the scene, in the project or in sounds/', options='audio', free=True)),
+        ('start', Choice('From', 'The first part it plays under; none for the first', options='parts')),
+        ('end', Choice('To', 'The last part it plays under; none for the last', options='parts')),
+        ('level', Number('Level', '0.35 sits under the voices')),
+        ('fade', Number('Fade', 'Seconds in and out')),
+        ('skip', Number('Skip', 'Seconds into the track it starts from')),
+        ('loop', Flag('Loop', 'Plays again from the top when it runs out')),
+        ('duck', Number('Duck', 'How far it drops under the voices: 0 not at all, 1 to silence')),
+    ),
+    summary=lambda v, n: str((v or {}).get('file') or 'a track') if isinstance(v, dict) else str(v or 'a track'),
+    convert=(lambda v: {'file': v} if isinstance(v, str) else (v or {}), lambda v: v),
+)
+MUSIC = Items('Music', 'Tracks laid under parts, quieter while anyone speaks', item=MUSIC_ITEM, add='Add a track', new=lambda so_far: {'file': ''})
 
 
 def _line_in(v: Any) -> dict:
@@ -707,6 +723,7 @@ SCENE = Group(
         ('cast', Named('Cast', "Laid over the project's", item=PERSON, add='Add someone', names='cast', summary=CAST.summary, new=lambda name: {})),
         ('views', VIEWS),
         ('parts', PARTS),
+        ('music', MUSIC),
         ('cards', Named('Cards', "Laid over the project's", item=CARD, add='Add a card', summary=card_summary, names='cards', new=lambda name: {})),
         ('palette', pairs('Palette', "Laid over the project's", 'Add a colour', 'Colour', '#rrggbb')),
         ('look', LOOK),
@@ -778,7 +795,7 @@ def flow(value: Any) -> str:
 
 
 #: keys whose values are always blocks
-BLOCK = {'parts', 'lines', 'cast', 'views', 'cards', 'targets', 'channels', 'palette', 'pronounce'}
+BLOCK = {'parts', 'lines', 'cast', 'views', 'cards', 'targets', 'channels', 'palette', 'pronounce', 'music'}
 
 
 def compact(value: Any, key: str, room: int) -> Optional[str]:
@@ -983,6 +1000,10 @@ class Known:
             return [*SOUNDS, *self._files('sounds')]
         if name == 'shots':
             return self._files('shots')
+        if name == 'audio':
+            return self._files('sounds')
+        if name == 'parts':
+            return [str(x.get('name')) for x in s.get('parts') or [] if isinstance(x, dict) and x.get('name')]
         if name == 'looks':
             return self._keys(['plain'], *[c.looks for c in self.characters().values()])
         if name == 'moods':

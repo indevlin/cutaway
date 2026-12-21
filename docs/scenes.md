@@ -231,3 +231,27 @@ sounds:
 
 The room drops under speech by itself, and the finished track is set to the
 project's loudness.
+
+### Music
+
+`music` in scene.yaml lays tracks under parts. Each plays from the start of its
+`start` part to the end of its `end` part (left out: the scene's first and last),
+fades in and out, loops when it runs out, and drops while anyone speaks:
+
+```yaml
+music:
+  - {file: harbour-theme.ogg, start: first, end: departure, level: 0.35}
+  - {file: sting.ogg, start: last-look, loop: false, fade: 0.5}
+```
+
+| | |
+|---|---|
+| `level` | 0.35 sits under the voices |
+| `fade` | seconds in and out; 2 |
+| `skip` | seconds into the track it starts from |
+| `loop` | plays again from the top; `false` lets it end |
+| `duck` | how far it drops under a voice: 0 not at all, 1 to silence; 0.7 |
+
+It sinks a little before a line starts and comes back after it ends, more slowly
+than the room. Files are found like any sound: beside scene.yaml, beside
+project.yaml, or in `sounds/`. Use music you have the right to use.

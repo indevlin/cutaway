@@ -1,8 +1,10 @@
 '''Films for other shapes, and what is written for other programs.'''
 
 import json
+import sys
 
 import cv2
+import numpy as np
 import pytest
 import yaml
 
@@ -98,6 +100,7 @@ def test_films_addresses_and_the_files_about_them(studio, monkeypatch, capsys):
     assert main(['export']) == 0 and [f['target'] for f in json.loads(publish.manifest(ep).read_text())['films']] == ['youtube']
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='a shell script stands in for pressroom')
 def test_pressroom_is_run_on_the_written_files(studio, monkeypatch, tmp_path, capfd):
     ep = made(studio, project=small())
     fake = tmp_path / 'pressroom'
@@ -152,3 +155,36 @@ def test_targets_are_put_in_the_file():
     assert 'targets' not in edit.put_targets(out, [])
     own = 'targets:\n  youtube:\n  shorts: {captions: burn}\n\ncast: {}\n'
     assert yaml.safe_load(edit.put_targets(own, ['shorts', 'feed'])) == {'targets': {'shorts': {'captions': 'burn'}, 'feed': None}, 'cast': {}}
+
+
+def test_comic_pages_from_a_scene_and_from_pictures(studio, tmp_path, monkeypatch):
+    from cutaway import comic
+
+    ep = made(studio, project=small())
+    monkeypatch.chdir(ep.project_dir)
+    assert main(['comic', 'new', 'ep1']) == 0
+    [page_file] = comic.pages(ep.path.parent)
+    page = comic.load(page_file)
+    assert page.panels and all(comic.load(page_file).file(p.image).is_file() for p in page.panels)
+    said = [b.text for b in page.bubbles]
+    assert said and all(b.tail for b in page.bubbles)
+    page.bubbles[0].box[0] += 40
+    page.bubbles.append(comic.Bubble(text='BOOM', kind='sound', box=[100, 100, 400, 200], turn=-10))
+    page.save()
+    again = comic.load(page_file)
+    assert again.bubbles[0].box == page.bubbles[0].box and again.bubbles[-1].kind == 'sound'
+    shot = tmp_path / 'screen shot.png'
+    cv2.imwrite(str(shot), np.full((300, 400, 3), 90, np.uint8))
+    assert main(['comic', 'new', 'ep1', str(shot)]) == 0
+    second = comic.pages(ep.path.parent)[1]
+    assert comic.load(second).panels[0].image == 'screen-shot.png'
+    assert main(['comic', 'draw', 'ep1']) == 0
+    drawn = sorted((ep.path.parent / 'render').glob('comic-*.png'))
+    assert [p.name for p in drawn] == ['comic-01.png', 'comic-02.png']
+    data = json.loads(publish.manifest(ep).read_text())
+    assert {'comic-01.png', 'comic-02.png'} <= {i['file'] for i in data['images']}
+    second.unlink()
+    assert main(['comic', 'draw', 'ep1']) == 0 and not (ep.path.parent / 'render' / 'comic-02.png').exists()
+    second.write_text('panels:\n  - {image: x.png, box: [1, 2]}\n')
+    with pytest.raises(SceneError, match='box is'):
+        comic.load(second)

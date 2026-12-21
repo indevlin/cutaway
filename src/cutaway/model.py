@@ -89,6 +89,25 @@ class Sound:
 
 
 @dataclass
+class Music:
+    '''A track under some parts, quieter while anyone speaks.'''
+
+    file: str
+    #: the first and last parts it plays under; blank for the first and last of the scene
+    start: str = ''
+    end: str = ''
+    level: float = 0.35
+    #: seconds to fade in and out
+    fade: float = 2.0
+    #: seconds into the track it starts from
+    skip: float = 0.0
+    #: plays again from the top when it runs out
+    loop: bool = True
+    #: how far it drops under the voices: 0 not at all, 1 to silence
+    duck: float = 0.7
+
+
+@dataclass
 class Beat:
     '''A silent stretch; in a conversation it can cut to a view.'''
 
@@ -143,6 +162,7 @@ class Scene:
     looks: dict[str, str] = field(default_factory=dict)
     #: views as they are written, by name
     written: dict[str, Any] = field(default_factory=dict)
+    music: list[Music] = field(default_factory=list)
 
     @property
     def id(self) -> str:
@@ -542,6 +562,7 @@ def assemble(path: Path, project_path: Path, project: dict, data: dict, target: 
     if made_for and made_for.look:
         settings = {**settings, 'look': {**(settings.get('look') or {}), **made_for.look}}
     parts = make_parts([*around[0], *own, *around[1]], views, cast, settings.get('cards') or {}, project_path.parent, made_for, known)
+    music = make_music(data.get('music'), parts, path.name)
     captions = made_for.captions if made_for and made_for.captions else data.get('captions', project.get('captions', 'burn'))
     captions = {False: 'none', True: 'burn'}.get(captions, captions)
     if captions not in ('burn', 'file', 'none'):
@@ -551,4 +572,22 @@ def assemble(path: Path, project_path: Path, project: dict, data: dict, target: 
         settings=settings, cast=cast, views=views, parts=parts,
         size=made_for.size if made_for else tuple(data.get('size', project.get('size', (1920, 1080)))),
         fps=int((made_for.fps if made_for else 0) or data.get('fps', project.get('fps', 30))), captions=captions,
-        target=made_for, targets=known, description=str(data.get('description') or ''), tags=[str(t) for t in data.get('tags') or []])
+        target=made_for, targets=known, description=str(data.get('description') or ''), tags=[str(t) for t in data.get('tags') or []], music=music)
+
+
+def make_music(data: Any, parts: list[Part], where: str) -> list[Music]:
+    '''music: one track or a list; a track is a file name, or a table.'''
+    out = []
+    names = [p.name for p in parts]
+    for n, item in enumerate(data if isinstance(data, list) else [data] if data else []):
+        here = f'{where} music {n + 1}'
+        m = Music(**_known(Music, {'file': item} if isinstance(item, str) else dict(item or {}), here))
+        if not m.file:
+            raise SceneError(f'{here}: no file')
+        for key in ('start', 'end'):
+            if getattr(m, key) and getattr(m, key) not in names:
+                raise SceneError(f'{here}: {key} is {getattr(m, key)!r}, and no part has that name')
+        if m.start and m.end and names.index(m.end) < names.index(m.start):
+            raise SceneError(f'{here}: it ends at {m.end!r}, before it starts at {m.start!r}')
+        out.append(m)
+    return out

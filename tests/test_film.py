@@ -215,6 +215,7 @@ def test_a_recording_can_be_a_voice_or_a_line(studio, tmp_path):
         voices.keep(v, 'calm', str(wav), 'Short.')
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='stands a program in for python')
 def test_a_failed_model_says_so(studio, speech_model):
     ep = studio(LINES)
     v = describe(ep)
@@ -331,3 +332,38 @@ def test_sound_is_read_in_the_background_of_a_terminal(tmp_path):
     script = tmp_path / 'outer.py'
     script.write_text(outer)
     assert os.waitstatus_to_exitcode(pty.spawn([sys.executable, str(script)], lambda fd: os.read(fd, 1024), lambda fd: b'')) == 0
+
+
+def test_music_lies_under_its_parts_and_sinks_under_a_voice(studio, tmp_path):
+    ep = studio('  - name: a\n    view: ada\n    room: none\n    for: 6\n    lines:\n      - ada: Hello.\n        say: mine.wav\n'
+                '  - {name: b, card: black, for: 3, room: none}\n')
+    v = describe(ep)
+    wav = tmp_path / 'me.wav'
+    sound.save(wav, 0.3 * sound.sine(180, 4))
+    voices.keep(v, 'calm', str(wav), 'What I said.')
+    ep.takes.mkdir()
+    sound.save(ep.takes / 'mine.wav', 0.3 * sound.sine(180, 1.0))
+    sound.save(ep.path.parent / 'theme.wav', 0.3 * sound.sine(440, 1.5))
+    text = ep.path.read_text()
+    ep.path.write_text(text + 'music:\n  - {file: theme.wav, end: a, fade: 0.2}\n')
+    from cutaway.model import load
+
+    ep = load(ep.path)
+    tl = timeline(ep, voices.lookup(ep))
+    x = sound.mix(ep, tl)[:, 0]
+    a_end = next(b for p, _, b in tl.parts if p.name == 'a')
+    line = tl.spoken[0]
+
+    def rms(t0, t1):
+        return float(np.sqrt(np.mean(x[int(t0 * sound.SR):int(t1 * sound.SR)] ** 2)))
+
+    assert rms(a_end - 1.5, a_end - 0.5) > 0.03, 'it loops past its 1.5 s'
+    assert rms(a_end + 0.5, tl.end - 0.5) < 0.002, 'it stops at the end of part a'
+    during = slice(int((line.start + 0.3) * sound.SR), int((line.start + 0.6) * sound.SR))
+    ducked = x
+    ep.music[0].duck = 0
+    plain = sound.mix(ep, tl)[:, 0]
+    assert np.sqrt(np.mean((plain[during] - ducked[during]) ** 2)) > 0.02, 'the music drops while she speaks'
+    ep.path.write_text(text + 'music:\n  - {file: theme.wav, start: nowhere}\n')
+    with pytest.raises(SceneError, match='no part has that name'):
+        load(ep.path)

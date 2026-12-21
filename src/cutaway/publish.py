@@ -153,7 +153,16 @@ def export(ep: Scene, fresh: Optional[dict] = None, new_poster: bool = True) -> 
     order = list(ep.targets) or ['web']
     films = sorted(films.values(), key=lambda f: order.index(f['target']) if f['target'] in order else len(order))
     picture = ep.finished / f'{ep.id}-poster.jpg'
-    if new_poster or not picture.is_file():
+    pages = sorted(ep.finished.glob('comic-*.png'))
+    if pages and not films and (new_poster or not picture.is_file()):
+        # a comic with no film: its first page, shrunk to a poster
+        from PIL import Image
+
+        im = Image.open(pages[0]).convert('RGB')
+        im.thumbnail((1280, 1280))
+        picture.parent.mkdir(parents=True, exist_ok=True)
+        im.save(picture, quality=90)
+    elif new_poster or not picture.is_file():
         main = ep if ep.main else load(ep.path)
         picture = poster(main)
     others = [p for p in sorted(ep.finished.glob('*')) if p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and p != picture and not p.name.startswith('part-')]

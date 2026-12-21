@@ -22,6 +22,11 @@ SOUNDS = ('.wav', '.mp3', '.flac', '.ogg', '.m4a')
 TEXTS = {'.yaml': True, '.yml': True, '.md': True, '.txt': True, '.srt': True, '.vtt': True, '.json': False}
 
 
+def is_page(path: Path) -> bool:
+    '''A comic page, in a scene's comic folder.'''
+    return path.suffix == '.yaml' and path.parent.name == 'comic' and path.stem.startswith('page-')
+
+
 def kind(path: Path) -> str:
     end = path.suffix.lower()
     return 'folder' if path.is_dir() else 'picture' if end in IMAGES else 'film' if end in FILMS else 'sound' if end in SOUNDS else 'text' if end in TEXTS else 'file'
@@ -70,8 +75,11 @@ class FilePage(QWidget):
         self.grid.setUniformItemSizes(True)
         self.grid.itemActivated.connect(lambda item: window.go_to(Path(item.data(Qt.UserRole))))
         self.grid.itemClicked.connect(lambda item: self.about_one(Path(item.data(Qt.UserRole))))
+        from .composer import Composer
+
+        self.composer = Composer(window)
         self.body = QStackedWidget()
-        for w in (self.picture, self.text, self.grid):
+        for w in (self.picture, self.text, self.grid, self.composer):
             self.body.addWidget(w)
         self.said = label('', 'hint', True)
         self.frame_btn = button('Frame it', 'target', 'primary', 'Make a view of it, in the Framing tab', on_click=lambda: window.frame_picture(self.path))
@@ -108,7 +116,11 @@ class FilePage(QWidget):
         used = files.uses(path) if what != 'folder' else []
         self.said.setText(f'Used by {", ".join(used)}.' if used else 'Nothing uses it.' if what == 'picture' and path.parent.name == 'shots' else layout.ABOUT.get(path.name, '') if what == 'folder' and stuck and path.parent.name != 'scenes' and files.scene_of(path) is None and path.parent.parent.name != 'characters' else '')
         about = [files.size(path)] if path.is_file() else [f'{files.below(path)} files']
-        if what == 'text':
+        if is_page(path):
+            self.body.setCurrentWidget(self.composer)
+            self.composer.open(path)
+            self.open_btn.setVisible(False)
+        elif what == 'text':
             self.body.setCurrentWidget(self.text)
             self.text.text.setReadOnly(not TEXTS[path.suffix.lower()])
             self.text.open(path)

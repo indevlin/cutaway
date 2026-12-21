@@ -27,6 +27,9 @@ folder.
 | `targets [SCENE]` | what films can be made for, or what a scene is made for: [targets.md](targets.md) |
 | `render SCENE [--target NAME\|--all] [--draft] [--open] [--captions burn\|file\|none] [--jobs N] [--out FILE]` | makes the film; `--jobs` is how many cuts are drawn at once, one per core unless you say |
 | `link SCENE [URL] [--target NAME] [--forget]` | where a film was uploaded |
+| `comic new SCENE [PICTURE…]` | makes [comic pages](comics.md) from the scene's views and lines, or from pictures |
+| `comic draw SCENE` | draws its pages for its website, and writes the website files again |
+| `comic list SCENE` | its pages, with how many panels and bubbles |
 | `export [SCENE\|PROJECT]` | writes the [files for other programs](format.md) again |
 | `pressroom [SCENE\|PROJECT] --site FOLDER [--program P] [--film] [--refresh] [--offline]` | writes those files, then has Pressroom make or update the pages in that site |
 | `voice list` | the characters that have voices, where from, and any credit they need |

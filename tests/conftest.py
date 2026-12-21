@@ -62,10 +62,27 @@ def studio(tmp_path, font, monkeypatch):
     return build
 
 
+@pytest.fixture(scope='session')
+def stub_python(tmp_path_factory):
+    '''Windows: one environment for the stubs, as a shell script can't stand in for python.exe.'''
+    import subprocess
+
+    env = tmp_path_factory.mktemp('stub-env')
+    subprocess.run([sys.executable, '-m', 'venv', '--system-site-packages', '--without-pip', str(env)], check=True)
+    site = next(env.glob('Lib/site-packages'))
+    (site / 'stubs.pth').write_text(str(HERE / 'stubs') + '\n', encoding='utf-8')
+    return env / 'Scripts' / 'python.exe'
+
+
 @pytest.fixture
-def speech_model(tmp_path, monkeypatch):
+def speech_model(tmp_path, monkeypatch, request):
     '''Voice environments whose models are the ones in stubs/.'''
-    for name in ('voice', 'voice-voxcpm', 'voice-chatterbox'):
+    if os.name == 'nt':
+        from cutaway import voices
+
+        py = request.getfixturevalue('stub_python')
+        monkeypatch.setattr(voices, 'voice_python', lambda designer='qwen': py)
+    for name in ('voice', 'voice-voxcpm', 'voice-chatterbox') if os.name != 'nt' else ():
         py = tmp_path / 'home' / name / 'bin' / 'python'
         py.parent.mkdir(parents=True)
         py.write_text(f'#!/bin/sh\nPYTHONPATH={HERE / "stubs"} exec {sys.executable} "$@"\n')

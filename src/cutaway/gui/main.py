@@ -685,6 +685,9 @@ class MainWindow(QMainWindow):
             ('Render every target', 'Ctrl+Shift+R', self.render_all, 1), None, ('Targets…', 'Ctrl+T', self.choose_targets, 1),
             ('Write the files for a website', '', lambda: self.command('write the files for a website', ['export', str(self.scene)], self.reread), 1),
             ('Export to Pressroom site…', '', self.to_pressroom), None,
+            ('Comic pages from its views', '', lambda: self.command('make comic pages', ['comic', 'new', str(self.scene)], self.after_comic), 1),
+            ('Comic page from pictures…', '', self.comic_from_pictures, 1),
+            ('Draw the comic pages', '', lambda: self.command('draw the comic pages', ['comic', 'draw', str(self.scene)], self.reread), 1), None,
             ('Make it the template for new scenes', '', lambda: self.command('template', ['template', 'save', str(self.scene), '--project', self.project.name]), 1),
             ('Empty its cache', '', lambda: self.command('empty the cache', ['clean', f'{self.project.name}/{self.scene.name}']), 1)))
         self.theme_menu()
@@ -693,6 +696,22 @@ class MainWindow(QMainWindow):
             ('Contents', 'F1', self.help), ('Search…', 'Ctrl+Shift+H', lambda: self.help(search=True)), None, *((p.title, '', lambda n=p.name: self.help(n)) for p in pages[1:]), None,
             ('Check the installation', '', lambda: self.command('check the installation', ['doctor'])),
             (f'About {NAME}', '', self.about)))
+
+    def comic_from_pictures(self) -> None:
+        from ..model import IMAGES
+
+        kinds = ' '.join(f'*{e}' for e in IMAGES)
+        names, _ = QFileDialog.getOpenFileNames(self, 'Pictures for the page, in order', str(Path.home()), f'Pictures ({kinds})')
+        if names:
+            self.command('make a comic page', ['comic', 'new', str(self.scene), *names], self.after_comic)
+
+    def after_comic(self) -> None:
+        from .. import comic
+
+        made = comic.pages(self.scene) if self.scene else []
+        self.fill_tree()
+        if made:
+            self.open(self.project, self.scene, made[-1])
 
     def to_pressroom(self) -> None:
         from . import pressroom
@@ -1107,7 +1126,7 @@ class MainWindow(QMainWindow):
 
     def settle(self) -> bool:
         '''Saves or drops what is typed and not saved; False to stay.'''
-        for script in (self.script, self.project_script, self.file_page.text):
+        for script in (self.script, self.project_script, self.file_page.text, self.file_page.composer):
             if script.path and script.dirty:
                 box = QMessageBox(self)
                 box.setWindowTitle('Unsaved changes')
@@ -1197,7 +1216,7 @@ class MainWindow(QMainWindow):
     # ── work ─────────────────────────────────────────────────────────────────────────────
 
     def command(self, title: str, args: list[str], done=None) -> None:
-        if args[0] in ('render', 'speak', 'check', 'export', 'pressroom') and not self.settle():
+        if args[0] in ('render', 'speak', 'check', 'export', 'pressroom', 'comic') and not self.settle():
             return
 
         def finished(ok: bool) -> None:

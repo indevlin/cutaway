@@ -10,6 +10,9 @@ Last updated: 20261221
 - **Scene > Export to Pressroom site…** asks which site (remembered for each project), writes the website files and runs Pressroom on them. `cutaway pressroom SCENE --site FOLDER` does the same from a terminal.
 - Chatterbox (Resemble AI, MIT) can speak a voice's lines: `speaker: chatterbox` in voice.yaml, with `act` on a mood for how much it acts. English and 22 other languages, in 8 GB. `scripts/install-voices.sh --chatterbox` sets it up.
 - The first sound played asks which program plays it, and keeps the choice; **View → Audio player…** changes it.
+- Comic pages: made from a scene's views and lines, or from pictures such as screenshots (`cutaway comic new`), arranged in the window by dragging panels, bubbles, captions and sound effects, and kept in a file beside the panels to reopen. `cutaway comic draw` draws them for the scene's website, where Pressroom makes them an episode.
+- `music` in scene.yaml lays tracks under parts, fading in and out, looping, and dropping while anyone speaks.
+- Tests run on Linux, Windows and macOS on every push to dev and main.
 
 ### Changed
 - The speech models stay loaded between jobs, for 10 minutes after the last one (`voice_idle` in the config; 0 for the old way). `cutaway voice stop` unloads them now.

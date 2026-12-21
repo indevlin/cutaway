@@ -415,6 +415,10 @@ def mix(ep: Scene, tl: Timeline) -> np.ndarray:
         x = made.setdefault(h.sound.name, find(ep, h.sound.name))
         put(effects, x, h.start, h.sound.gain, h.sound.pan)
 
+    music = np.zeros((n, 2))
+    for m in ep.music:
+        music += track(ep, m, tl, n)
+
     voices = np.zeros(n)
     for s in tl.spoken:
         if s.voice:
@@ -426,8 +430,53 @@ def mix(ep: Scene, tl: Timeline) -> np.ndarray:
         duck = np.clip(band(np.abs(voices), 0, 4) * 14, 0, 1)
         room *= (1 - 0.6 * duck)[:, None]
         effects *= (1 - 0.25 * duck)[:, None]
-    out = room + effects + voices[:, None] * float(ep.option('sound.voice_level', 1.0)) * 1.6
+        if music.any():
+            # slower than the room: the track sinks before a line and comes back after it
+            k = int(0.4 * SR)
+            held = np.convolve(np.pad(duck, (k // 2, k - k // 2 - 1), mode='edge'), np.ones(k) / k, 'valid') if n > k else duck
+            music *= (1 - np.clip(np.maximum(duck, held) * ducks(ep, tl, n), 0, 1))[:, None]
+    out = room + effects + music + voices[:, None] * float(ep.option('sound.voice_level', 1.0)) * 1.6
     return out * env(n, 0.05, 0.4)[:, None]
+
+
+def span(m, tl: Timeline) -> tuple[float, float]:
+    '''When a track plays: from its first part's start to its last part's end.'''
+    first = next((a for p, a, _ in tl.parts if p.name == m.start), tl.parts[0][1] if tl.parts else 0.0) if m.start else 0.0
+    last = next((b for p, _, b in tl.parts if p.name == m.end), tl.end) if m.end else tl.end
+    return first, max(first, last)
+
+
+def ducks(ep: Scene, tl: Timeline, n: int) -> np.ndarray:
+    '''How far the music drops under a voice, at each sample: each track's own, where it plays.'''
+    out = np.zeros(n)
+    for m in ep.music:
+        a, b = span(m, tl)
+        out[int(a * SR) : min(n, int(b * SR))] = np.maximum(out[int(a * SR) : min(n, int(b * SR))], min(1.0, max(0.0, float(m.duck))))
+    return out
+
+
+def track(ep: Scene, m, tl: Timeline, n: int) -> np.ndarray:
+    '''One music track laid where it plays, looped or ending, faded in and out.'''
+    path = ep.file(m.file)
+    if not path.is_file():
+        raise SceneError(f'music {m.file} is not in {ep.path.parent} or {ep.project_dir}')
+    x = load(path)[int(max(0.0, m.skip) * SR) :]
+    a, b = span(m, tl)
+    i, j = int(a * SR), min(n, int(b * SR))
+    out = np.zeros((n, 2))
+    if j <= i or not len(x):
+        return out
+    want = j - i
+    if m.loop and len(x) < want:
+        x = np.concatenate([x] * (want // len(x) + 1))
+    x = x[:want]
+    f = min(int(max(0.0, m.fade) * SR), len(x) // 2)
+    if f:
+        ramp = np.linspace(0, 1, f) ** 2
+        x[:f] *= ramp[:, None]
+        x[-f:] *= ramp[::-1][:, None]
+    out[i : i + len(x)] = x * float(m.level)
+    return out
 
 
 def loudness(x: np.ndarray) -> float:
