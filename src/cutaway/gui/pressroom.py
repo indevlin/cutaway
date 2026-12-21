@@ -10,6 +10,9 @@ from typing import Optional
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QPushButton, QRadioButton, QVBoxLayout
 
+from indevlin.conduits.cutaway import commands as cutaway
+from indevlin.conduits.pressroom import commands
+
 from .. import NAME
 from ..identity import ORG
 from .widgets import hbox, warn
@@ -24,8 +27,12 @@ def is_site(folder: Path) -> bool:
 
 
 def program() -> str:
-    '''The pressroom program: as chosen before, else the one on PATH.'''
-    return str(settings().value('pressroom_program', '') or '') or shutil.which('pressroom') or ''
+    '''The pressroom program: as chosen before, else the one on PATH, else where it installs.'''
+    from indevlin.appkit import programs
+
+    from .. import config
+
+    return programs.find(commands.PROGRAM, config.home(), str(settings().value('pressroom_program', '') or ''))
 
 
 def ask(parent, project: Path, scene: Optional[Path]) -> Optional[list[str]]:
@@ -87,4 +94,4 @@ def ask(parent, project: Path, scene: Optional[Path]) -> Optional[list[str]]:
     if prog.text().strip() != (shutil.which('pressroom') or ''):
         s.setValue('pressroom_program', prog.text().strip())
     what = str(scene) if one.isChecked() and scene else str(project)
-    return ['pressroom', what, '--site', str(folder), '--program', prog.text().strip(), *(['--film'] if film.isChecked() else []), *(['--refresh'] if refresh.isChecked() else [])]
+    return cutaway.to_pressroom(what, folder, prog.text().strip(), film.isChecked(), refresh.isChecked())

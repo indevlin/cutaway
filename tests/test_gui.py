@@ -474,11 +474,15 @@ def test_export_to_a_pressroom_site(opened, tmp_path, monkeypatch):
     (site / 'site.toml').write_text('title = "S"\n')
     s = pressroom.settings()
     s.setValue(f'pressroom_site/{ep.project_dir}', str(site))
-    s.setValue('pressroom_program', '/opt/pressroom')
+    tool = tmp_path / 'bin' / 'pressroom'
+    tool.parent.mkdir()
+    tool.write_text('#!/bin/sh\n')
+    tool.chmod(0o755)
+    s.setValue('pressroom_program', str(tool))
     monkeypatch.setattr(pressroom.QDialog, 'exec', lambda self: pressroom.QDialog.Accepted)
     try:
         args = pressroom.ask(w, ep.project_dir, ep.path.parent)
-        assert args == ['pressroom', str(ep.path.parent), '--site', str(site), '--program', '/opt/pressroom']
+        assert args == ['pressroom', str(ep.path.parent), '--site', str(site), '--program', str(tool)]
         ran = []
         monkeypatch.setattr(w, 'command', lambda title, a, done=None: ran.append(a))
         w.to_pressroom()

@@ -1,4 +1,4 @@
-'''What other programs read about a project: two JSON files, described in docs/format.md.
+'''What other programs read about a project: two JSON files, described in docs/format.md and defined in indevlin-conduits.
 
     PROJECT/cutaway.json                              cast, channels, and which scenes there are
     PROJECT/scenes/SCENE/render/SCENE.cutaway.json    a scene's films, addresses, poster and transcript
@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any, Optional
@@ -14,16 +13,14 @@ from urllib.parse import urlsplit
 
 import cv2
 import yaml
+from indevlin.conduits.cutaway import manifest as conduit
 
 from . import __version__, cardshop, characters, targets
 from .director import Timeline, timeline
 from .model import Scene, SceneError, load, read_yaml
 from .voices import all_lines
 
-VERSION = 1
-PROJECT, SCENE = 'cutaway-project', 'cutaway-scene'
-#: host: service
-SERVICES = {'youtube.com': 'youtube', 'youtu.be': 'youtube', 'twitch.tv': 'twitch', 'clips.twitch.tv': 'twitch', 'tiktok.com': 'tiktok', 'instagram.com': 'instagram', 'vimeo.com': 'vimeo'}
+VERSION, PROJECT, SCENE, SERVICES = conduit.VERSION, conduit.PROJECT, conduit.SCENE, conduit.SERVICES
 
 
 def service(url: str) -> str:
@@ -34,23 +31,19 @@ def service(url: str) -> str:
 
 
 def write_json(path: Path, data: dict) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(f'part-{path.name}')
-    part.write_text(json.dumps(data, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
-    part.replace(path)
-    return path
+    '''Writes a manifest; one a newer Cutaway wrote is refused.'''
+    try:
+        return conduit.write(path, data)
+    except conduit.ManifestError as exc:
+        raise SceneError(str(exc)) from exc
 
 
 def read_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return conduit.load(path)
 
 
 def manifest(ep: Scene) -> Path:
-    return ep.finished / f'{ep.id}.cutaway.json'
+    return conduit.scene_file(ep.finished, ep.id)
 
 
 # ── addresses ────────────────────────────────────────────────────────────────────────
@@ -169,7 +162,7 @@ def export(ep: Scene, fresh: Optional[dict] = None, new_poster: bool = True) -> 
     words = ep.finished / f'{ep.id}.transcript.md'
     about = read_yaml(ep.path).get('images') or {}
     data: dict[str, Any] = {
-        'format': SCENE, 'version': VERSION, 'made_by': f'cutaway {__version__}',
+        **conduit.stamp(SCENE, f'cutaway {__version__}'),
         'project': {'id': ep.project_dir.name, 'name': str(ep.option('name') or ep.project_dir.name), 'subtitle': str(ep.option('subtitle') or '')},
         'scene': {'id': ep.id, 'number': ep.number, 'title': ep.title, 'description': ep.description},
         'tags': ep.tags, 'cast': cast(ep), 'films': films,
@@ -199,8 +192,8 @@ def channels(project: dict) -> list[dict]:
 def index(project: Path) -> Path:
     data = read_yaml(project / 'project.yaml')
     number = max((int(read_yaml(p).get('number', 0)) for p in project.glob('scenes/*/scene.yaml')), default=0)
-    return write_json(project / 'cutaway.json', {
-        'format': PROJECT, 'version': VERSION, 'made_by': f'cutaway {__version__}',
+    return write_json(project / conduit.PROJECT_FILE, {
+        **conduit.stamp(PROJECT, f'cutaway {__version__}'),
         'project': {'id': project.name, 'name': str(data.get('name') or project.name), 'subtitle': str(data.get('subtitle') or '')},
         'channels': channels(data), 'cast': characters.cast(project, data, number),
         'scenes': [p.relative_to(project).as_posix() for p in sorted(project.glob('scenes/*/render/*.cutaway.json'))],

@@ -2,3 +2,7 @@
 	path = vendor/indevlin-appkit
 	url = https://github.com/indevlin/indevlin-appkit.git
 	branch = main
+[submodule "vendor/indevlin-conduits"]
+	path = vendor/indevlin-conduits
+	url = https://github.com/indevlin/indevlin-conduits.git
+	branch = main

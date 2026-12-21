@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE / 'src'), str(HERE / 'vendor' / 'indevlin-appkit' / 'src')]
+sys.path[:0] = [str(HERE / 'src'), *(str(HERE / 'vendor' / kit / 'src') for kit in ('indevlin-appkit', 'indevlin-conduits'))]
 
 from cutaway.cli import main  # noqa: E402
 

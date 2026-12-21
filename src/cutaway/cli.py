@@ -11,8 +11,10 @@ import sys
 import webbrowser
 from pathlib import Path
 
+from indevlin.appkit import debuglog, programs
+from indevlin.conduits.pressroom import commands as pressroom
+
 from .identity import ENV_PREFIX
-from indevlin.appkit import debuglog
 
 from . import NAME, SLUG, __version__, cardshop, casting, characters, checks, config, files, layout, picker, publish, styles, targets, voices
 from .camera import MOVES
@@ -533,14 +535,15 @@ def cmd_export(a) -> int:
 
 def cmd_pressroom(a) -> int:
     '''Writes the website files, then has Pressroom make or update the pages in a site.'''
-    program = a.program if os.sep in a.program or (os.altsep and os.altsep in a.program) else shutil.which(a.program)
-    if not program or not Path(program).is_file():
+    given = a.program if os.sep in a.program or (os.altsep and os.altsep in a.program) else shutil.which(a.program) or ''
+    program = programs.find(pressroom.PROGRAM, config.home(), given)
+    if not program:
         fail(f'{a.program} not found: install Pressroom, or give --program with where it is')
         return 1
     folder = export_files(a.what)
-    argv = [program, '-s', str(Path(a.site).expanduser()), 'cutaway', str(folder), *(['--film'] if a.film else []), *(['--refresh'] if a.refresh else []), *(['--offline'] if a.offline else [])]
-    print(c('2', ' '.join(argv)), flush=True)
-    return subprocess.run(argv, stdin=subprocess.DEVNULL).returncode
+    args = pressroom.from_cutaway(Path(a.site).expanduser(), folder, film=a.film, refresh=a.refresh, offline=a.offline)
+    print(c('2', ' '.join([program, *args])), flush=True)
+    return subprocess.run([program, *args], stdin=subprocess.DEVNULL).returncode
 
 
 def cmd_help(a) -> int:

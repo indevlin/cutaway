@@ -14,8 +14,9 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 def roots() -> list[str]:
     '''The folders this copy of the program and the shared kit are imported from.'''
     import indevlin.appkit
+    import indevlin.conduits
 
-    return list(dict.fromkeys(str(Path(m).resolve().parents[n]) for m, n in ((__file__, 2), (indevlin.appkit.__file__, 2))))
+    return list(dict.fromkeys(str(Path(m).resolve().parents[2]) for m in (__file__, indevlin.appkit.__file__, indevlin.conduits.__file__)))
 
 
 def command() -> list[str]:

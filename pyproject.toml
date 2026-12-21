@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,11 +7,11 @@ name = "cutaway"
 dynamic = ["version"]
 description = "Films made from still pictures: camera moves, cuts, voices, captions and sound"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Indevlin, LLC" }]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
 ]
 dependencies = [
@@ -35,7 +35,7 @@ Changelog = "https://github.com/indevlin/cutaway/blob/main/CHANGELOG.md"
 cutaway = "cutaway.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src", "vendor/indevlin-appkit/src"]
+where = ["src", "vendor/indevlin-appkit/src", "vendor/indevlin-conduits/src"]
 
 [tool.setuptools.package-data]
 cutaway = ["data/*.yaml", "fonts/*", "styles/*.yaml"]
@@ -46,7 +46,7 @@ version = { file = "version" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "vendor/indevlin-appkit/src"]
+pythonpath = ["src", "vendor/indevlin-appkit/src", "vendor/indevlin-conduits/src"]
 
 [tool.ruff]
 line-length = 150
