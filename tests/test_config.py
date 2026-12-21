@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import cv2
 import numpy as np
 import pytest
@@ -50,11 +48,11 @@ def test_nothing_is_assumed_without_a_root(tmp_path, monkeypatch, capsys):
 def test_set_keeps_the_rest_of_the_file(settings, tmp_path, monkeypatch, capsys):
     settings.parent.mkdir()
     settings.write_text('# mine\nroot: /old   # note\n\n')
-    place = tmp_path / 'new place: here'
-    assert main(['config', 'set', 'root', str(place), 'cache', '/scratch']) == 0
-    assert settings.read_text() == f"# mine\nroot: '{place}'\ncache: /scratch\n"
-    assert (place / 'projects').is_dir() and (place / 'voices').is_dir() and config.cache() == Path('/scratch')
-    monkeypatch.setenv('CUTAWAY_ROOT', '/other')
+    place, scratch = tmp_path / 'new place #here', tmp_path / 'scratch'
+    assert main(['config', 'set', 'root', str(place), 'cache', str(scratch)]) == 0
+    assert settings.read_text() == f"# mine\nroot: '{place}'\ncache: {scratch}\n"
+    assert (place / 'projects').is_dir() and (place / 'voices').is_dir() and config.cache() == scratch
+    monkeypatch.setenv('CUTAWAY_ROOT', str(tmp_path / 'other'))
     capsys.readouterr()
     assert main(['config']) == 0 and '$CUTAWAY_ROOT' in capsys.readouterr().out
     monkeypatch.setenv('CUTAWAY_ROOT', 'other')
@@ -74,10 +72,11 @@ def test_bad_settings(settings, capsys):
 
 def test_paths_expand(monkeypatch, tmp_path):
     monkeypatch.setenv('HOME', str(tmp_path))
-    monkeypatch.setenv('DISK', '/mnt/big')
+    monkeypatch.setenv('USERPROFILE', str(tmp_path))
+    monkeypatch.setenv('DISK', str(tmp_path / 'big'))
     config.store('root', '~/films')
     config.store('models', '$DISK/models')
-    assert config.root() == tmp_path / 'films' and config.get('models') == Path('/mnt/big/models')
+    assert config.root() == tmp_path / 'films' and config.get('models') == tmp_path / 'big' / 'models'
 
 
 def test_projects_and_scenes_by_name(tmp_path, monkeypatch, capsys):

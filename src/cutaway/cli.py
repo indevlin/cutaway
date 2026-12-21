@@ -56,8 +56,9 @@ def show(path: Path) -> None:
 
 
 def spelled_out(name: str) -> bool:
-    '''Whether a name is a path to use as it is: /here, ~/here, ./here or ../here.'''
-    return name.startswith(('/', '~')) or name.split('/')[0] in ('.', '..')
+    '''Whether a name is a path to use as it is: a full path, ~/here, ./here or ../here, with either slash.'''
+    first = name.replace('\\', '/').split('/')[0]
+    return Path(name).is_absolute() or name.startswith(('/', '\\', '~')) or first in ('.', '..')
 
 
 def current() -> Path | None:

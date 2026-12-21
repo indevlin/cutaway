@@ -2,8 +2,8 @@ name: Release
 
 # Builds Cutaway for Linux, Windows and macOS.
 #
-#   a tag such as 20261217    builds it and publishes a release. Pushing the tag again rebuilds it
-#   Run workflow, on a branch builds it and keeps the files with the run; nothing is published
+#   a tag such as 20261217 on main    builds it and publishes a release. Pushing the tag again rebuilds it
+#   Run workflow, on that tag         the same, by hand. On a branch, or a tag main doesn't have, it stops
 #
 # scripts/build.py does the building, and runs each application before keeping it.
 # docs/building.md describes this, and the secrets that add to it: SIGNING_KEY, DISCORD_WEBHOOK_URL.
@@ -28,14 +28,24 @@ jobs:
       version: ${{ steps.read.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - id: read
-        name: Compare the tag with the version file
+        name: Check the tag
         run: |
           VERSION="$(tr -d '[:space:]' < version)"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::Releases are built from a tag on main; this run is on the ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
             echo "::error::The tag is ${GITHUB_REF_NAME} and the version file says ${VERSION}."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tag ${GITHUB_REF_NAME} is on a commit that main doesn't have."
             exit 1
           fi
 

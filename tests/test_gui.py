@@ -1,6 +1,7 @@
 '''The window, off screen.'''
 
 import os
+from pathlib import Path
 
 import pytest
 import yaml
@@ -460,7 +461,7 @@ def test_the_audio_player_is_asked_for_once(tmp_path, monkeypatch):
         player.open_file(None, tmp_path / 'b.png')
         player.remember(player.DEFAULT)
         player.open_file(None, clip)
-        assert opened == [str(tmp_path / 'b.png'), str(clip)] and len(started) == 2
+        assert [Path(p) for p in opened] == [tmp_path / 'b.png', clip] and len(started) == 2
     finally:
         QSettings('Indevlin', NAME).remove(player.KEY)
 

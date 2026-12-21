@@ -59,13 +59,14 @@ ssh-keygen -Y verify -f signing/allowed_signers -I indevlin-vcs@indevlin.com \
 ## Releases on GitHub
 
 `.github/workflows/release.yml` builds all three when a tag named for the version, such as
-`20261217`, is pushed. It checks the tag against the `version` file, runs the tests, builds
+`20261217`, is pushed. It checks the tag against the `version` file and that main has it, runs the tests, builds
 on Ubuntu 22.04, Windows and macOS (Apple silicon), and publishes a release with that
 version's part of the changelog. If one of them fails nothing is published. Pushing the
 tag again rebuilds it and replaces the files.
 
-**Actions > Release > Run workflow** on a branch builds the same files without publishing
-them; they're kept with the run.
+Only a tag on a commit that main has is built: one on a branch, or a tag main doesn't have,
+stops before building. **Actions > Release > Run workflow** on the tag rebuilds it by hand.
+The tests run on every push to dev, in `.github/workflows/tests.yml`.
 
 It works with no secrets. With these, in **Settings > Secrets and variables > Actions**, it
 does more:
