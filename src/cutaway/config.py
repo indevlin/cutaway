@@ -1,7 +1,7 @@
 '''Where everything is.
 
     ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME;
-                                ~/Library/Application Support/Cutaway or %LOCALAPPDATA%\\Cutaway elsewhere
+                                %LOCALAPPDATA%\\Cutaway on Windows
       config.yaml
       voice/  voice-voxcpm/  voice-chatterbox/   the speech models' Python environments
       run/                      the voice servers' ports and logs
@@ -50,8 +50,6 @@ def home() -> Path:
         return Path(given).expanduser()
     if sys.platform == 'win32':
         return Path(os.environ.get('LOCALAPPDATA') or '~/AppData/Local').expanduser() / NAME
-    if sys.platform == 'darwin':
-        return Path('~/Library/Application Support').expanduser() / NAME
     return Path(os.environ.get('XDG_DATA_HOME') or '~/.local/share').expanduser() / SLUG
 
 

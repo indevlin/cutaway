@@ -29,7 +29,6 @@ KNOWN = {
     'totem': 'totem',
     'strawberry': 'strawberry',
     'audacity': 'audacity',
-    'afplay': 'afplay',
 }
 
 

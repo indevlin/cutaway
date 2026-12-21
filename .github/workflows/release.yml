@@ -1,6 +1,6 @@
 name: Release
 
-# Builds Cutaway for Linux, Windows and macOS.
+# Builds Cutaway for Linux and Windows.
 #
 #   a tag such as 20261217 on main    builds it and publishes a release. Pushing the tag again rebuilds it
 #   Run workflow, on that tag         the same, by hand. On a branch, or a tag main doesn't have, it stops
@@ -61,7 +61,6 @@ jobs:
           # The oldest Ubuntu there is: a binary needs a C library as new as the one it was built with.
           - {os: ubuntu-22.04, platform: linux}
           - {os: windows-latest, platform: windows}
-          - {os: macos-latest, platform: macos}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -117,8 +116,8 @@ jobs:
         working-directory: files
         run: |
           COUNT="$(find . -maxdepth 1 -name 'Cutaway-*' | wc -l)"
-          if [ "$COUNT" -ne 3 ]; then
-            echo "::error::There should be 3 files, and there are ${COUNT}."
+          if [ "$COUNT" -ne 2 ]; then
+            echo "::error::There should be 2 files, and there are ${COUNT}."
             exit 1
           fi
           sha256sum Cutaway-* > "../Cutaway-${VERSION}.sha256"
@@ -161,7 +160,6 @@ jobs:
             echo '|---|---|'
             echo "| Linux (x86-64) | \`Cutaway-${VERSION}-linux.tar.gz\` |"
             echo "| Windows (x86-64) | \`Cutaway-${VERSION}-windows.zip\` |"
-            echo "| macOS (Apple silicon) | \`Cutaway-${VERSION}-macos.zip\` |"
             echo
             echo "[Installing it](https://github.com/${GITHUB_REPOSITORY}/blob/${VERSION}/docs/start.md#installing)"
           } >> notes.md

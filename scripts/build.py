@@ -3,7 +3,7 @@
 PyInstaller works in build/. A binary that says the right version, runs a few
 commands and opens its window is moved to dist/, as NAME-VERSION-PLATFORM:
 
-    (nothing), .exe or .app   the binary, for Linux and macOS, Windows, or a Mac application
+    (nothing) or .exe   the binary, for Linux or Windows
     .tar.gz or .zip           the same, with its documents and on Linux an installer
     .sha256                   checksums of both
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD, DIST = ROOT / 'build', ROOT / 'dist'
-PLATFORM = {'win32': 'windows', 'darwin': 'macos'}.get(sys.platform, 'linux')
+PLATFORM = 'windows' if sys.platform == 'win32' else 'linux'
 
 
 def about():
@@ -58,7 +58,7 @@ def drop(path: Path) -> None:
 def built(app) -> Path:
     """What PyInstaller left, in build/out."""
     out = BUILD / 'out'
-    for name in (f'{app.NAME}.app', f'{app.NAME}.exe', app.NAME):
+    for name in (f'{app.NAME}.exe', app.NAME):
         if (out / name).exists():
             return out / name
     fail(f'PyInstaller made nothing called {app.NAME}')
@@ -66,7 +66,7 @@ def built(app) -> Path:
 
 def starts(app, made: Path, version: str) -> None:
     """Runs it, and compares the version it gives."""
-    binary = made / 'Contents' / 'MacOS' / app.NAME if made.suffix == '.app' else made
+    binary = made
     said = BUILD / 'version.txt'
     with said.open('w') as f:
         code = subprocess.run(
@@ -79,7 +79,7 @@ def starts(app, made: Path, version: str) -> None:
 
 def works(app, made: Path) -> None:
     """Runs app.TRIES in an empty folder, then opens the window and closes it again."""
-    binary = made / 'Contents' / 'MacOS' / app.NAME if made.suffix == '.app' else made
+    binary = made
     tmp = BUILD / 'try'
     if tmp.exists():
         drop(tmp)
@@ -112,7 +112,7 @@ def works(app, made: Path) -> None:
 def clear_earlier(app) -> None:
     """Takes this platform's earlier files of this application out of dist/."""
     names = f'(?:{re.escape(app.NAME)}|{re.escape(app.COMMAND)})'
-    ends = r'(?:\.app|\.exe|\.zip|\.tar\.gz|\.sha256)?'
+    ends = r'(?:\.exe|\.zip|\.tar\.gz|\.sha256)?'
     mine = re.compile(rf'{names}(?:-\d{{8}}-{PLATFORM}[\w-]*)?{ends}', re.I)
     for path in DIST.iterdir():
         if mine.fullmatch(path.name):
@@ -124,10 +124,7 @@ def stage(app, made: Path, stem: str) -> Path:
     folder = BUILD / 'package' / stem
     drop(folder.parent)
     folder.mkdir(parents=True)
-    if made.suffix == '.app':
-        shutil.copytree(made, folder / f'{app.NAME}.app', symlinks=True)
-    else:
-        shutil.copy2(made, folder / f'{app.COMMAND}{made.suffix}')
+    shutil.copy2(made, folder / f'{app.COMMAND}{made.suffix}')
     for name in app.INCLUDE:
         src = ROOT / name
         if src.is_dir():
@@ -161,15 +158,12 @@ def nobody(info: tarfile.TarInfo) -> tarfile.TarInfo:
 
 
 def archive(folder: Path, stem: str) -> Path:
-    if PLATFORM == 'linux' or (PLATFORM == 'macos' and not list(folder.glob('*.app'))):
+    if PLATFORM == 'linux':
         out = DIST / f'{stem}.tar.gz'
         with tarfile.open(out, 'w:gz') as t:
             t.add(folder, folder.name, filter=nobody)
         return out
     out = DIST / f'{stem}.zip'
-    if PLATFORM == 'macos':
-        run('ditto', '-c', '-k', '--keepParent', folder, out)
-        return out
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for path in sorted(folder.rglob('*')):
             z.write(path, path.relative_to(folder.parent))
@@ -182,18 +176,13 @@ def install(app, folder: Path, prefix: str) -> None:
             'sh', folder / 'install.sh', *([Path(prefix).expanduser().absolute()] if prefix else [])
         )
         return
-    if PLATFORM == 'windows':
-        usual = Path(os.environ.get('LOCALAPPDATA', '~')) / 'Programs' / app.NAME
-    else:
-        usual = Path('~/Applications' if list(folder.glob('*.app')) else '~/.local/bin')
+    usual = Path(os.environ.get('LOCALAPPDATA', '~')) / 'Programs' / app.NAME
     where = Path(prefix or usual).expanduser().absolute()
     where.mkdir(parents=True, exist_ok=True)
-    for path in (*folder.glob('*.app'), *folder.glob('*.exe'), folder / app.COMMAND):
+    for path in (*folder.glob('*.exe'), folder / app.COMMAND):
         if path.exists():
             drop(where / path.name)
-            shutil.copytree(
-                path, where / path.name, symlinks=True
-            ) if path.is_dir() else shutil.copy2(path, where / path.name)
+            shutil.copy2(path, where / path.name)
             print(f'installed {where / path.name}')
 
 

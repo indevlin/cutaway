@@ -18,7 +18,6 @@ and time, in the logs folder:
 |---|---|
 | Linux | `~/.local/share/cutaway/logs/` |
 | Windows | `%LOCALAPPDATA%\Cutaway\logs\` |
-| macOS | `~/Library/Application Support/Cutaway/logs/` |
 
 `CUTAWAY_DEBUG=1` in the environment does the same as `--debug`, and
 `CUTAWAY_DEBUG=FILE` the same as `--debug=FILE`. That's useful for the binary

@@ -1,7 +1,7 @@
 # Cutaway
 
 [![Release](https://img.shields.io/github/v/release/indevlin/cutaway?style=flat-square)](https://github.com/indevlin/cutaway/releases)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue?style=flat-square)](docs/start.md)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-blue?style=flat-square)](docs/start.md)
 [![License](https://img.shields.io/github/license/indevlin/cutaway?style=flat-square)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Indevlin-5865F2?style=flat-square)](https://discord.indevlin.com)
 
@@ -37,8 +37,8 @@ voice, adds captions and sound, and writes an .mp4 ready to upload.
 
 ## Install
 
-Cutaway needs [ffmpeg](https://ffmpeg.org/download.html). Download the archive for Linux,
-Windows or macOS from the [releases page](https://github.com/indevlin/cutaway/releases),
+Cutaway needs [ffmpeg](https://ffmpeg.org/download.html). Download the archive for Linux
+or Windows from the [releases page](https://github.com/indevlin/cutaway/releases),
 unpack it, and run `cutaway`. With nothing after it, it opens the window.
 [Getting started](docs/start.md) has the details for each system.
 

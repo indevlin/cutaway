@@ -62,8 +62,7 @@ fills in missing voices with placeholder speech, for judging timing, and
 
 ## Where things are
 
-The application's own files. On macOS they're in `~/Library/Application
-Support/Cutaway`, and on Windows in `%LOCALAPPDATA%\Cutaway`:
+The application's own files. On Windows they're in `%LOCALAPPDATA%\Cutaway`:
 
 ```
 ~/.local/share/cutaway/

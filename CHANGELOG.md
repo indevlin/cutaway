@@ -6,6 +6,14 @@ Last updated: 20261221
 
 ## Unreleased
 
+### Changed: the Sponsor button
+- It comes from the indevlin organisation's defaults; this repository's `.github/FUNDING.yml` is gone.
+
+### Removed: macOS
+- No macOS build any more: releases are for Linux and Windows. Cutaway may still run on macOS from the source, but nothing is done for it there.
+- The macOS application bundle, its settings folder under `~/Library/Application Support` and its documentation are gone. Settings are where Linux keeps them.
+- Cutaway no longer adds Homebrew's folders to PATH, or offers `afplay` as the audio player.
+
 ### Fixed
 - A scene can be named by a Windows path, such as `C:\films\show\scenes\ep1` or `.\ep1`.
 - The tests run on Windows.

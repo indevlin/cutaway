@@ -15,13 +15,13 @@ copy cloned without it, `git submodule update --init` fetches it.
 `python3 run.py` runs it without building: with nothing after it the window, else a
 command. It needs the packages that `--deps` installs, and Python 3.11 or later.
 
-`scripts/build.sh` (Linux, macOS) and `scripts/build.ps1` (Windows) make one
+`scripts/build.sh` (Linux) and `scripts/build.ps1` (Windows) make one
 application for the computer they run on. It's put in `dist/` once it has said the right
 version, started a project and opened its window:
 
 | | |
 |---|---|
-| `Cutaway-VERSION-linux`, `-windows.exe`, `-macos.app` | the application |
+| `Cutaway-VERSION-linux` or `-windows.exe` | the application |
 | `Cutaway-VERSION-PLATFORM.tar.gz` or `.zip` | the same with its licenses; on Linux also a menu entry and `install.sh` |
 | `Cutaway-VERSION-PLATFORM.sha256` | checksums of both |
 
@@ -31,7 +31,7 @@ version, started a project and opened its window:
 | `--check`, `-Check` | runs the tests first |
 | `--clean`, `-Clean` | empties `build/` and `dist/` first |
 | `--no-archive`, `-NoArchive` | the application alone |
-| `--install`, `-Install` | installs it for you as well: `~/.local/bin` on Linux, `~/Applications` on macOS, `%LOCALAPPDATA%\Programs` on Windows |
+| `--install`, `-Install` | installs it for you as well: `~/.local/bin` on Linux, `%LOCALAPPDATA%\Programs` on Windows |
 | `--prefix DIR`, `-Prefix DIR` | another folder to install in |
 
 Python is `$PYTHON`, else the active virtual environment, else `python3` on PATH.
@@ -58,9 +58,9 @@ ssh-keygen -Y verify -f signing/allowed_signers -I indevlin-vcs@indevlin.com \
 
 ## Releases on GitHub
 
-`.github/workflows/release.yml` builds all three when a tag named for the version, such as
+`.github/workflows/release.yml` builds both when a tag named for the version, such as
 `20261217`, is pushed. It checks the tag against the `version` file and that main has it, runs the tests, builds
-on Ubuntu 22.04, Windows and macOS (Apple silicon), and publishes a release with that
+on Ubuntu 22.04 and Windows, and publishes a release with that
 version's part of the changelog. If one of them fails nothing is published. Pushing the
 tag again rebuilds it and replaces the files.
 

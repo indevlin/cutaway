@@ -13,9 +13,8 @@ is in the download.
 |---|---|
 | Linux | `./install.sh` puts the `cutaway` command in `~/.local/bin` and an entry in the menu. Or run `./cutaway` where it is |
 | Windows | double-click `cutaway.exe`. If SmartScreen stops it, **More info**, then **Run anyway** |
-| macOS | move **Cutaway** to Applications and open it. The first time, macOS refuses: allow it under **System Settings > Privacy & Security**. It's for Apple silicon; on an Intel Mac, [build it](building.md) |
 
-The programs aren't signed with a Windows or Apple certificate, which is why those two ask.
+The programs aren't signed with a Windows certificate, which is why Windows asks.
 [How to check a download](building.md#checking-a-download).
 
 Then see that everything it needs is there:
@@ -24,23 +23,16 @@ Then see that everything it needs is there:
 cutaway doctor
 ```
 
-On macOS the command is inside the application. To have it as `cutaway`:
-
-```
-sudo ln -s /Applications/Cutaway.app/Contents/MacOS/Cutaway /usr/local/bin/cutaway
-```
-
 To run it from the source instead, or build it yourself: [Building it](building.md).
 
-| | Linux | macOS | Windows |
-|---|---|---|---|
-| Films, cards, captions, sound | yes | yes | yes |
-| Placeholder speech (`--scratch`) | with espeak-ng | with espeak-ng | with espeak-ng |
-| Character voices | with an NVIDIA GPU | not tried | not tried |
+| | Linux | Windows |
+|---|---|---|
+| Films, cards, captions, sound | yes | yes |
+| Placeholder speech (`--scratch`) | with espeak-ng | with espeak-ng |
+| Character voices | with an NVIDIA GPU | not tried |
 
 Cutaway is made and used on Linux. Each release is built, started and given
-a few commands on all three before it's published, but hasn't been used for long on Windows
-or macOS.
+a few commands on both before it's published, but hasn't been used for long on Windows.
 
 ## A folder for your work
 
