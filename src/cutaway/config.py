@@ -3,7 +3,8 @@
     ~/.local/share/cutaway/     this application's own files: $CUTAWAY_HOME, or under $XDG_DATA_HOME;
                                 ~/Library/Application Support/Cutaway or %LOCALAPPDATA%\\Cutaway elsewhere
       config.yaml
-      voice/  voice-voxcpm/     the speech models' Python environments
+      voice/  voice-voxcpm/  voice-chatterbox/   the speech models' Python environments
+      run/                      the voice servers' ports and logs
       models/                   the speech models, and library/ for recorded voices
       cache/PROJECT/SCENE/      everything that can be made again
     ROOT/                       your work: the config's root
@@ -31,7 +32,12 @@ KEYS: dict[str, tuple[str, str]] = {
     'root': ('', 'Your work: projects/ and voices/ are in here.'),
     'cache': ('cache', 'Everything that can be made again. A plain name is a folder beside this file.'),
     'models': ('models', 'The speech models, placed the same way.'),
+    'voice_idle': ('10', 'Minutes the speech models stay loaded after the last line; 0 loads them for every job.'),
 }
+
+
+#: settings that hold a number, not a path
+NUMBERS = {'voice_idle'}
 
 
 class ConfigError(ValueError):

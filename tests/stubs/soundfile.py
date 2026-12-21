@@ -15,3 +15,10 @@ def write(path, x, rate):
 def info(path):
     with wave.open(path) as w:
         return SimpleNamespace(duration=w.getnframes() / w.getframerate())
+
+
+def read(path, dtype='float32', always_2d=False):
+    with wave.open(path) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(dtype) / 32767
+        rate = w.getframerate()
+    return (x[:, None] if always_2d else x), rate

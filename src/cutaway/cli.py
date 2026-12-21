@@ -154,6 +154,7 @@ VOICE = '''\
 description: >-
   Who this is, in 15 to 40 words: sex, age in years, pitch, texture, pace, accent, and who
   they are to the person they're talking to.
+# speaker: chatterbox    # acts more; then a mood's act: 0.25 to 2 says how much
 moods:
   calm:
     text: Two or three sentences in character, for the first clip to say.
@@ -480,17 +481,36 @@ def cmd_link(a) -> int:
     return 0
 
 
-def cmd_export(a) -> int:
-    '''A scene, or every scene of a project.'''
-    folder = Path(a.what).expanduser() if spelled_out(a.what or '') else None
-    if not a.what or (folder and (folder / 'project.yaml').is_file()) or (not folder and (config.projects() / a.what / 'project.yaml').is_file()):
-        project = folder or (project_folder(a.what) if a.what else project_folder())
+def export_files(what: str) -> Path:
+    '''Writes the website files of a scene, or of every scene of a project. The folder.'''
+    folder = Path(what).expanduser() if spelled_out(what or '') else None
+    if not what or (folder and (folder / 'project.yaml').is_file()) or (not folder and config.get('root') and (config.projects() / what / 'project.yaml').is_file()):
+        project = folder or (project_folder(what) if what else project_folder())
         for p in sorted(project.glob('scenes/*/scene.yaml')):
             ok(f'wrote {publish.export(load(p))}')
         ok(f'wrote {publish.index(project)}')
-        return 0
-    ok(f'wrote {publish.export(load(located(a.what)))}')
+        return project
+    scene = located(what)
+    ok(f'wrote {publish.export(load(scene))}')
+    return scene
+
+
+def cmd_export(a) -> int:
+    '''A scene, or every scene of a project.'''
+    export_files(a.what)
     return 0
+
+
+def cmd_pressroom(a) -> int:
+    '''Writes the website files, then has Pressroom make or update the pages in a site.'''
+    program = a.program if os.sep in a.program or (os.altsep and os.altsep in a.program) else shutil.which(a.program)
+    if not program or not Path(program).is_file():
+        fail(f'{a.program} not found: install Pressroom, or give --program with where it is')
+        return 1
+    folder = export_files(a.what)
+    argv = [program, '-s', str(Path(a.site).expanduser()), 'cutaway', str(folder), *(['--film'] if a.film else []), *(['--refresh'] if a.refresh else []), *(['--offline'] if a.offline else [])]
+    print(c('2', ' '.join(argv)), flush=True)
+    return subprocess.run(argv, stdin=subprocess.DEVNULL).returncode
 
 
 def cmd_help(a) -> int:
@@ -533,6 +553,10 @@ def cmd_list(_a) -> int:
 
 
 def cmd_voice(a) -> int:
+    if a.action == 'stop':
+        stopped = voices.stop_servers()
+        ok(f'stopped {", ".join(stopped)}' if stopped else 'no voice server was running')
+        return 0
     own = None if a.shared else project_folder(a.project) if a.project or current() else None
     shared = config.shared_voices() if own else config.root() / 'voices'
     if a.action == 'list':
@@ -553,6 +577,9 @@ def cmd_voice(a) -> int:
             there = casting.installed(name)
             print(f'  {name:9} {what}' + (f': {len(casting.recordings(name))}' if there else c('33', '   not downloaded')) + (f'; credit {credit}' if credit else ''))
         print('  FILE      a recording, or a folder of them, from people who agreed to it')
+        print(c('2', 'Speaking the lines (voice.yaml speaker):'))
+        for name, what in voices.SPEAKERS.items():
+            print(f'  {name:10} {what}' + ('' if voices.voice_python(name).is_file() else c('33', '   not set up')))
         return 0
     if a.action == 'people':
         name, one = casting.split(a.who or 'donated')
@@ -656,7 +683,7 @@ def cmd_config(a) -> int:
         if len(a.values) != 1:
             fail('config get takes one setting')
             return 2
-        value = config.home() if a.values[0] == 'home' else config.get(a.values[0])
+        value = config.home() if a.values[0] == 'home' else config.lookup(a.values[0])[0] if a.values[0] in config.NUMBERS else config.get(a.values[0])
         if value is None:
             return 1
         print(value)
@@ -788,7 +815,7 @@ def parser() -> argparse.ArgumentParser:
     add('list', cmd_list, 'the moves, effects, rooms and sounds there are', False)
 
     p = add('voice', cmd_voice, 'make and keep character voices', False)
-    p.add_argument('action', choices=['list', 'audition', 'play', 'keep', 'compare', 'sources', 'people'])
+    p.add_argument('action', choices=['list', 'audition', 'play', 'keep', 'compare', 'sources', 'people', 'stop'], help='stop: unload the speech models now')
     p.add_argument('who', nargs='?', help='a character; people: a library')
     p.add_argument('--project', default='', help='a project other than the one you are in')
     p.add_argument('--shared', action='store_true', help="a voice every project can use, in the root's voices/")
@@ -818,6 +845,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--forget', action='store_true')
     p = add('export', cmd_export, 'write the files a website is made from: poster, films, addresses, cast', False)
     p.add_argument('what', nargs='?', default='', help='SCENE, PROJECT or PROJECT/SCENE (default: the project you are in)')
+    p = add('pressroom', cmd_pressroom, 'make or update the pages of a Pressroom site from a scene or project', False)
+    p.add_argument('what', nargs='?', default='', help='SCENE, PROJECT or PROJECT/SCENE (default: the project you are in)')
+    p.add_argument('--site', required=True, help="the site's folder or name")
+    p.add_argument('--program', default='pressroom', help='the pressroom program (default: the one on PATH)')
+    p.add_argument('--film', action='store_true', help='with no address, put the film itself in the page')
+    p.add_argument('--refresh', action='store_true', help='take the title, description, cast and transcript again')
+    p.add_argument('--offline', action='store_true', help='do not look anything up')
     add('projects', cmd_projects, 'the projects there are, and their scenes', False)
     p = add('config', cmd_config, 'show or change where things are kept', False)
     p.add_argument('action', nargs='?', default='show', choices=['show', 'get', 'set', 'path', 'init'])

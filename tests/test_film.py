@@ -152,6 +152,45 @@ def test_voices_from_description_to_film(studio, speech_model, capfd):
     assert [p.suffix for p in voices.prune(ep2)] == ['.wav'] and len(list(ep2.takes.glob('*.wav'))) == 2
 
 
+def test_chatterbox_speaks_a_voices_lines(studio, speech_model):
+    ep = studio('  - name: a\n    view: ada\n    lines:\n      - ada: Hello there.\n      - ada (cross): Stop that.\n')
+    v = describe(ep, "{calm: {text: 'The quick brown fox.'}, cross: {text: 'Get off my lawn.', act: 0.9}}")
+    voices.audition(v, 'calm', 'The quick brown fox.', 1, 1)
+    voices.keep(v, 'calm', '1')
+    voices.keep(v, 'cross', str(v.clip('calm')), 'Get off my lawn.')
+    before = {line.text: voices.line_path(ep, line) for line in voices.all_lines(ep)}
+    v.data['speaker'] = 'chatterbox'
+    v.save()
+    after = {line.text: voices.line_path(ep, line) for line in voices.all_lines(ep)}
+    assert all(before[k] != after[k] for k in before), 'another speaker makes the lines again'
+    done = voices.speak(ep)
+    assert len(done) == 2 and all(d['match'] > 0.99 for d in done)
+    assert speech_model.read_text().splitlines()[-1] == '"chatterbox cpu"'
+    v.data['language'] = 'Klingon'
+    v.data['speaker'] = 'nobody'
+    v.save()
+    with pytest.raises(VoiceError, match='speaker is'):
+        voices.missing(ep)
+
+
+def test_the_voice_server_keeps_its_model(studio, speech_model, monkeypatch):
+    monkeypatch.setenv('CUTAWAY_VOICE_IDLE', '1')
+    ep = studio('  - name: a\n    view: ada\n    lines:\n      - ada: One.\n      - ada: Two.\n        take: 1\n')
+    v = describe(ep)
+    try:
+        voices.audition(v, 'calm', 'The quick brown fox.', 2, 1)
+        assert voices.state_file('qwen').is_file()
+        voices.keep(v, 'calm', '1')
+        voices.speak(ep)
+        ep2 = studio('  - name: a\n    view: ada\n    lines:\n      - ada: Three.\n')
+        voices.speak(ep2)
+        loads = [x for x in speech_model.read_text().splitlines() if 'Base' in x]
+        assert len(loads) == 1, 'the model is loaded once for both scenes'
+    finally:
+        assert voices.stop_servers() == ['qwen']
+    assert not voices.state_file('qwen').exists() and voices.stop_servers() == []
+
+
 def test_a_take_is_another_reading(studio, speech_model):
     ep = studio('  - name: a\n    view: ada\n    lines:\n      - ada: Hello.\n      - ada: Hello.\n        take: 1\n')
     v = describe(ep)

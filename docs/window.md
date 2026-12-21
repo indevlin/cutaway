@@ -126,6 +126,13 @@ and **set 2** is other ones. **Most like** says who in the cast each could be ta
 
 ![The Cards tab](images/cards.png)
 
+## Playing sound
+
+The first time you play an audition, a line or any sound file, Cutaway asks which
+program plays it: the desktop's default, one of the players it found (ffplay, mpv,
+VLC, Audacious and others), or any command, with the file added at the end. The
+choice is kept; **View → Audio player…** changes it.
+
 ## Light and dark
 
 **View → Colours** picks **Light**, **Dark**, or **Same as the desktop**, which is where

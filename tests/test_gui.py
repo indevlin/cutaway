@@ -435,3 +435,50 @@ def test_a_cards_settings_follow_its_style(opened):
     group.fields['style'].set('plain')
     group.tell()
     assert {k for k, _ in group.more} != shown
+
+
+def test_the_audio_player_is_asked_for_once(tmp_path, monkeypatch):
+    from cutaway.gui import player
+
+    start(['test'], 'test')
+    QSettings('Indevlin', NAME).remove(player.KEY)
+    clip = tmp_path / 'a.wav'
+    clip.write_bytes(b'RIFF')
+    asked, started = [], []
+    monkeypatch.setattr(player, 'choose', lambda parent, first=False: asked.append(first) or player.remember('myplayer --quiet') or 'myplayer --quiet')
+    monkeypatch.setattr(player.QProcess, 'startDetached', staticmethod(lambda prog, args: started.append((prog, args)) or (True, 1)))
+    try:
+        player.play(None, clip)
+        player.play(None, clip)
+        assert asked == [True] and started == [('myplayer', ['--quiet', str(clip)])] * 2
+        opened = []
+        monkeypatch.setattr(player.QDesktopServices, 'openUrl', staticmethod(lambda url: opened.append(url.toLocalFile()) or True))
+        player.open_file(None, tmp_path / 'b.png')
+        player.remember(player.DEFAULT)
+        player.open_file(None, clip)
+        assert opened == [str(tmp_path / 'b.png'), str(clip)] and len(started) == 2
+    finally:
+        QSettings('Indevlin', NAME).remove(player.KEY)
+
+
+def test_export_to_a_pressroom_site(opened, tmp_path, monkeypatch):
+    from cutaway.gui import pressroom
+
+    w, ep = opened
+    site = tmp_path / 'site'
+    site.mkdir()
+    (site / 'site.toml').write_text('title = "S"\n')
+    s = pressroom.settings()
+    s.setValue(f'pressroom_site/{ep.project_dir}', str(site))
+    s.setValue('pressroom_program', '/opt/pressroom')
+    monkeypatch.setattr(pressroom.QDialog, 'exec', lambda self: pressroom.QDialog.Accepted)
+    try:
+        args = pressroom.ask(w, ep.project_dir, ep.path.parent)
+        assert args == ['pressroom', str(ep.path.parent), '--site', str(site), '--program', '/opt/pressroom']
+        ran = []
+        monkeypatch.setattr(w, 'command', lambda title, a, done=None: ran.append(a))
+        w.to_pressroom()
+        assert ran == [args]
+    finally:
+        s.remove(f'pressroom_site/{ep.project_dir}')
+        s.remove('pressroom_program')

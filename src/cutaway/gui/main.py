@@ -21,7 +21,7 @@ from ..config import ConfigError
 from ..director import clock, plain, timeline
 from ..helpdocs import book
 from ..model import Scene, SceneError, frozen_note, load, read_yaml
-from . import threads
+from . import player, threads
 from .filepage import GLYPHS, FilePage, kind
 from ..forms import Known
 from .form import FormScript
@@ -494,7 +494,7 @@ class Voices(QWidget):
         row = self.tries.currentRow()
         path = voices.auditions(v, mood) / f'{self.tries.item(row, 0).text()}.wav' if row >= 0 else v.clip(mood)
         if mood and path.is_file():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+            player.play(self, path)
 
     def keep(self) -> None:
         folder, mood = self.picked_now()
@@ -683,7 +683,8 @@ class MainWindow(QMainWindow):
         menu('&Scene', (
             ('Check', 'Ctrl+K', self.check, 1), ('Speak the lines', 'Ctrl+L', self.speak, 1), ('Render a draft', 'Ctrl+D', self.draft, 1), ('Render', 'Ctrl+R', self.render, 1),
             ('Render every target', 'Ctrl+Shift+R', self.render_all, 1), None, ('Targets…', 'Ctrl+T', self.choose_targets, 1),
-            ('Write the files for a website', '', lambda: self.command('write the files for a website', ['export', str(self.scene)], self.reread), 1), None,
+            ('Write the files for a website', '', lambda: self.command('write the files for a website', ['export', str(self.scene)], self.reread), 1),
+            ('Export to Pressroom site…', '', self.to_pressroom), None,
             ('Make it the template for new scenes', '', lambda: self.command('template', ['template', 'save', str(self.scene), '--project', self.project.name]), 1),
             ('Empty its cache', '', lambda: self.command('empty the cache', ['clean', f'{self.project.name}/{self.scene.name}']), 1)))
         self.theme_menu()
@@ -693,12 +694,23 @@ class MainWindow(QMainWindow):
             ('Check the installation', '', lambda: self.command('check the installation', ['doctor'])),
             (f'About {NAME}', '', self.about)))
 
+    def to_pressroom(self) -> None:
+        from . import pressroom
+
+        if self.project is None:
+            warn(self, 'Which project?', 'Open a project or one of its scenes first.')
+            return
+        args = pressroom.ask(self, self.project, self.scene)
+        if args:
+            self.command('export to Pressroom', args, self.reread)
+
     def theme_menu(self) -> None:
         from PySide6.QtGui import QActionGroup
 
         from . import style
 
         m = self.menuBar().addMenu('&View')
+        m.addAction('Audio player…', lambda: player.choose(self))
         sub = m.addMenu('Colours')
         group = QActionGroup(self)
         now = style.chosen()
@@ -1185,7 +1197,7 @@ class MainWindow(QMainWindow):
     # ── work ─────────────────────────────────────────────────────────────────────────────
 
     def command(self, title: str, args: list[str], done=None) -> None:
-        if args[0] in ('render', 'speak', 'check', 'export') and not self.settle():
+        if args[0] in ('render', 'speak', 'check', 'export', 'pressroom') and not self.settle():
             return
 
         def finished(ok: bool) -> None:
@@ -1255,10 +1267,9 @@ class MainWindow(QMainWindow):
             self.board.setText('Drawing…')
         threads.start(self, work, on_done=done)
 
-    @staticmethod
-    def open_file(path: Path) -> None:
+    def open_file(self, path: Path) -> None:
         if path.is_file():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+            player.open_file(self, path)
 
     @staticmethod
     def show_folder(folder: Optional[Path]) -> None:

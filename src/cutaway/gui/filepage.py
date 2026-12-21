@@ -5,14 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon, QImage, QImageReader, QPixmap
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
 from PySide6.QtWidgets import QListView, QListWidget, QListWidgetItem, QStackedWidget, QVBoxLayout, QWidget
 
 from .. import characters, files, layout
 from ..director import clock
 from ..model import IMAGES, read_yaml
-from . import threads
+from . import player, threads
 from .style import MUTED, icon
 from .widgets import Picture, Script, button, hbox, label
 
@@ -181,7 +181,7 @@ class FilePage(QWidget):
 
     def outside(self) -> None:
         if self.path and self.window_.settle():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path)))
+            player.open_file(self, self.path)
 
 
 __all__ = ['GLYPHS', 'FilePage', 'kind']

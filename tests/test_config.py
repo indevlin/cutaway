@@ -67,7 +67,7 @@ def test_bad_settings(settings, capsys):
     assert not settings.exists()
     assert main(['config', 'set', 'root']) == 2
     assert main(['config', 'init']) == 0 and main(['config', 'init']) == 1
-    assert config.read() == {'cache': 'cache', 'models': 'models'}
+    assert config.read() == {'cache': 'cache', 'models': 'models', 'voice_idle': '10'}
     settings.write_text('shotz: /a\n')
     assert main(['config']) == 1 and 'shotz' in capsys.readouterr().err
 

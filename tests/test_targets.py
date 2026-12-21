@@ -98,6 +98,18 @@ def test_films_addresses_and_the_files_about_them(studio, monkeypatch, capsys):
     assert main(['export']) == 0 and [f['target'] for f in json.loads(publish.manifest(ep).read_text())['films']] == ['youtube']
 
 
+def test_pressroom_is_run_on_the_written_files(studio, monkeypatch, tmp_path, capfd):
+    ep = made(studio, project=small())
+    fake = tmp_path / 'pressroom'
+    fake.write_text(f'#!/bin/sh\necho "$@" > {tmp_path / "args"}\n')
+    fake.chmod(0o755)
+    monkeypatch.chdir(ep.project_dir)
+    assert main(['pressroom', 'ep1', '--site', str(tmp_path / 'site'), '--program', str(fake), '--film']) == 0
+    assert (tmp_path / 'args').read_text().split() == ['-s', str(tmp_path / 'site'), 'cutaway', str(ep.path.parent), '--film']
+    assert publish.manifest(ep).is_file()
+    assert main(['pressroom', '--site', 'x', '--program', str(tmp_path / 'nothing')]) == 1
+
+
 def test_the_poster_is_the_thumb_card(studio):
     ep = studio('  - {name: one, view: ada, for: 1}\n', project='cards:\n  thumb: {style: thumb, behind: {shot: ada}, text: Hello}\n')
     out = publish.export(ep)

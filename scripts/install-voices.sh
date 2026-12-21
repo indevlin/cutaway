@@ -3,26 +3,28 @@
 #
 #   scripts/install-voices.sh             what speaks the lines, and designs voices
 #   scripts/install-voices.sh --voxcpm    a second model that designs voices
+#   scripts/install-voices.sh --chatterbox  a model that speaks lines with more acting
 #   scripts/install-voices.sh --library   recordings to cast from: donated voices, and many accents
-#   scripts/install-voices.sh --all       all three
+#   scripts/install-voices.sh --all       all of them
 #   ... --no-models                       the environments only; models arrive on first use
 #
 # Needs uv. Python 3.12 is fetched by uv when the system has none.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-MODELS=1 QWEN='' VOXCPM='' LIBRARY=''
+MODELS=1 QWEN='' VOXCPM='' CHATTERBOX='' LIBRARY=''
 for a in "$@"; do
     case "$a" in
         --voxcpm) VOXCPM=1 ;;
+        --chatterbox) CHATTERBOX=1 ;;
         --library) LIBRARY=1 ;;
-        --all) QWEN=1 VOXCPM=1 LIBRARY=1 ;;
+        --all) QWEN=1 VOXCPM=1 CHATTERBOX=1 LIBRARY=1 ;;
         --no-models) MODELS=0 ;;
-        -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $a" >&2; exit 2 ;;
     esac
 done
-[ -n "$VOXCPM$LIBRARY" ] || QWEN=1
+[ -n "$VOXCPM$CHATTERBOX$LIBRARY" ] || QWEN=1
 
 command -v uv >/dev/null || { echo 'uv not found' >&2; exit 1; }
 CUTAWAY=$(command -v cutaway || true)
@@ -60,6 +62,10 @@ fi
 if [ -n "$VOXCPM" ]; then
     environment "$HOME_DIR/voice-voxcpm" voxcpm-requirements.txt
     [ "$MODELS" = 0 ] || "$ENV/bin/hf" download openbmb/VoxCPM2
+fi
+if [ -n "$CHATTERBOX" ]; then
+    environment "$HOME_DIR/voice-chatterbox" chatterbox-requirements.txt
+    [ "$MODELS" = 0 ] || "$ENV/bin/hf" download ResembleAI/chatterbox
 fi
 if [ -n "$LIBRARY" ]; then
     "$ENV/bin/hf" download kyutai/tts-voices --include 'voice-donations/*.wav' 'vctk/*.wav' --local-dir "$HF_HOME/library"

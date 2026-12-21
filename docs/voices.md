@@ -8,7 +8,8 @@ machine, with nothing to pay and nobody to schedule.
 
 A voice can be invented from a description by either of two models, or cast from a
 recording of someone who agreed to it. Whichever it was, Qwen3-TTS (Apache 2.0) speaks
-the lines. The models run in environments of their own, so they can't disturb the rest of
+the lines, or Chatterbox (MIT) for a voice that should act more; see
+[Acting](#acting). The models run in environments of their own, so they can't disturb the rest of
 your system.
 
 ## What you need
@@ -17,7 +18,7 @@ your system.
 |---|---|
 | GPU | NVIDIA with 8 GB. 6 GB is tight; see [Memory](#memory) |
 | Driver | 580 or later |
-| Disk | about 15 GB: 5 for the environment, the rest for two speech models. `--voxcpm` adds roughly 10, `--library` 2 |
+| Disk | about 15 GB: 5 for the environment, the rest for two speech models. `--voxcpm` adds roughly 10, `--chatterbox` 8, `--library` 2 |
 | Time | the download, then roughly an hour of listening to cast four voices |
 
 ```sh
@@ -40,6 +41,7 @@ That's enough to cast and speak. For more voices to choose from:
 
 ```sh
 scripts/install-voices.sh --voxcpm      # a second model that invents voices
+scripts/install-voices.sh --chatterbox  # a model that speaks lines with more acting
 scripts/install-voices.sh --library     # recordings to cast from
 cutaway voice sources                   # what there is, and what's set up
 ```
@@ -211,9 +213,46 @@ words, mood or voice change. Back that folder up too.
 To use a recording itself as the clip, with the person's permission:
 `cutaway voice keep bob calm bob.wav --text "Exactly what the recording says."`
 
+## Acting
+
+Chatterbox, by Resemble AI, is released under the MIT licence and runs in 8 GB. It
+speaks from the same clips as Qwen3-TTS but acts more, and a mood can say by how much.
+It speaks English and 22 other languages (Arabic, Chinese, Danish, Dutch, Finnish,
+French, German, Greek, Hebrew, Hindi, Italian, Japanese, Korean, Malay, Norwegian,
+Polish, Portuguese, Russian, Spanish, Swahili, Swedish and Turkish). Its output
+carries an inaudible watermark that marks it as generated.
+
+```sh
+scripts/install-voices.sh --chatterbox
+```
+
+Then, in the voice.yaml:
+
+```yaml
+speaker: chatterbox
+moods:
+  calm: {text: "The harbour office opens at nine."}
+  annoyed: {text: "Feet. Off. The desk.", act: 0.9}
+```
+
+`act` runs from 0.25 to 2; 0.5 is plain, and above 0.6 the pace is slowed to
+match. Auditions for moods other than calm use it too. Changing `speaker` or `act`
+generates that character's lines again. Casting (designing the calm clip, and
+comparing voices) still uses Qwen3-TTS or VoxCPM2.
+
+Other open models were weighed for this: IndexTTS2 acts well but its licence needs
+the makers' agreement for commercial use, and Higgs Audio v2 needs more than 8 GB.
+
 ## Memory
 
-Only one model is loaded at a time. The 1.7B models are reported to use between
+The models stay loaded between jobs, so the second and later lines in a session start
+at once. They're unloaded 10 minutes after the last job; set how long with
+`cutaway config set voice_idle MINUTES` (0 loads them for every job, as a separate
+program each time), or unload them now with `cutaway voice stop`. Their messages are
+in `~/.local/share/cutaway/run/`.
+
+On a GPU under 12 GB, only one model is loaded at a time, and a model in one
+environment is unloaded before another environment's is used. The 1.7B models are reported to use between
 4 and 6 GB, which fits in 8 GB if games and other GPU programs are closed;
 `speak` prints the most it used.
 
@@ -241,5 +280,7 @@ that, but the rules change, so read the question when you upload.
 - **A line runs on, or ends in noise**: the tool retries lines that are far too
   long. If one gets through, use `take: 1`.
 - **`the voice model stopped`**: the model's own message is printed above it.
+- **`the voice server ...`**: its messages are in `~/.local/share/cutaway/run/voice-NAME.log`.
+  `cutaway voice stop` and try again.
 - **A warning about flash-attn**: ignore it. It's an optional speed-up.
 - **Start again**: delete `~/.local/share/cutaway/voice` and rerun the script.

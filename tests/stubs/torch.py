@@ -12,8 +12,19 @@ class Tensor(np.ndarray):
     def float(self):
         return self
 
+    def numpy(self):
+        return np.asarray(self)
+
     def flatten(self):
         return self.ravel().view(Tensor)
+
+
+def from_numpy(x):
+    return np.asarray(x, dtype=float).view(Tensor)
+
+
+def device(name):
+    return name
 
 
 def tensor(x):
@@ -33,6 +44,8 @@ class cuda:
     manual_seed_all = staticmethod(manual_seed)
     empty_cache = staticmethod(lambda: None)
     max_memory_allocated = staticmethod(lambda: 0)
+    reset_peak_memory_stats = staticmethod(lambda: None)
+    get_device_properties = staticmethod(lambda n: type('Props', (), {'total_memory': 8e9})())
 
     class OutOfMemoryError(RuntimeError):
         pass

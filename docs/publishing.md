@@ -59,3 +59,19 @@ cutaway export dockside        # every scene of a project
 ```
 
 `export` doesn't render anything.
+
+### Pressroom
+
+[Pressroom](https://github.com/indevlin/pressroom) makes those pages. With it
+installed, **Scene > Export to Pressroom site…** asks which site (remembered for
+each project), whether it's this scene or every scene, and then writes the files and
+runs Pressroom on them; what it prints is in the log. The same from a terminal:
+
+```sh
+cutaway pressroom ds0001 --site ~/sites/dockside
+cutaway pressroom dockside --site ~/sites/dockside --film    # every scene; the film itself where there's no address
+```
+
+When `pressroom` isn't on your PATH, choose the program in the window, or give
+`--program` with where it is. Pressroom's own settings for these pages are in its
+`docs/cutaway.md`.

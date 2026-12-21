@@ -14,9 +14,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -31,6 +34,13 @@ WORKER = Path(__file__).resolve().parent / 'voice_worker.py'
 HOME_MOOD = 'calm'
 SIZE = '1.7B'
 MATCH = 0.75
+
+
+#: what can speak a voice's lines, set by voice.yaml's speaker
+SPEAKERS = {
+    'qwen': 'Qwen3-TTS, Apache 2.0',
+    'chatterbox': 'Chatterbox by Resemble AI, MIT: acts more; a mood\'s act sets how much',
+}
 
 
 class VoiceError(RuntimeError):
@@ -53,8 +63,105 @@ def needs(designer: str) -> Path:
     return py
 
 
+#: the environments the voice servers run from, by name
+ENVS = ('qwen', 'voxcpm', 'chatterbox')
+
+
+def idle_seconds() -> int:
+    '''How long a voice server keeps its models after the last order; 0 runs each order on its own.'''
+    value, _ = config.lookup('voice_idle')
+    try:
+        return max(0, int(float(value) * 60))
+    except ValueError:
+        raise config.ConfigError(f'voice_idle is {value!r}; it is a number of minutes') from None
+
+
+def state_file(designer: str) -> Path:
+    return config.home() / 'run' / f'voice-{designer}.json'
+
+
+def log_file(designer: str) -> Path:
+    return config.home() / 'run' / f'voice-{designer}.log'
+
+
+def _talk(designer: str, order: dict, on_say: Optional[Callable[[str], None]] = None, timeout: float = 5) -> Optional[list]:
+    '''Sends an order to a running server. None when there is none to answer.'''
+    from multiprocessing.connection import Client
+
+    state = state_file(designer)
+    try:
+        info = json.loads(state.read_text(encoding='utf-8'))
+        conn = Client(('127.0.0.1', int(info['port'])), authkey=bytes.fromhex(info['key']))
+    except (OSError, ValueError, KeyError, EOFError):
+        return None
+    except Exception:
+        state.unlink(missing_ok=True)
+        return None
+    out: list = []
+    with conn:
+        conn.send(order)
+        while True:
+            try:
+                kind, value = conn.recv()
+            except (EOFError, OSError):
+                raise VoiceError(f'the voice server stopped after {len(out)} of {len(order.get("jobs", []))}; see {log_file(designer)}') from None
+            if kind == 'say':
+                (on_say or (lambda t: print(t, file=sys.stderr, flush=True)))(value)
+            elif kind == 'result':
+                out.append(value)
+            elif kind == 'error':
+                raise VoiceError(f'the voice model failed after {len(out)} of {len(order.get("jobs", []))}: {value}; see {log_file(designer)}')
+            else:
+                if value:
+                    (on_say or (lambda t: print(t, file=sys.stderr, flush=True)))(value)
+                return out
+
+
+def start_server(designer: str, py: Path) -> None:
+    key = secrets.token_hex(32)
+    state, log = state_file(designer), log_file(designer)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.unlink(missing_ok=True)
+    flags = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name == 'nt' else {'start_new_session': True}
+    with open(log, 'w', encoding='utf-8') as out:
+        p = subprocess.Popen([str(py), str(WORKER), '--serve', str(state), '--idle', str(idle_seconds())], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                             env={**worker_env(), 'CUTAWAY_VOICE_KEY': key}, **flags)
+    print(f'starting the {designer} voice server', file=sys.stderr, flush=True)
+    for _ in range(1200):
+        if state.is_file():
+            info = json.loads(state.read_text(encoding='utf-8'))
+            info['key'] = key
+            state.write_text(json.dumps(info), encoding='utf-8')
+            if os.name != 'nt':
+                state.chmod(0o600)
+            return
+        if p.poll() is not None:
+            tail = log.read_text(encoding='utf-8', errors='replace').strip().splitlines()[-5:]
+            raise VoiceError(f'the voice server did not start (exit {p.returncode}):\n' + '\n'.join(tail))
+        time.sleep(0.1)
+    p.kill()
+    raise VoiceError(f'the voice server did not start in two minutes; see {log}')
+
+
+def stop_servers() -> list[str]:
+    '''Asks every running voice server to stop, freeing its memory. Their names.'''
+    return [d for d in ENVS if _talk(d, {'task': 'quit'}) is not None]
+
+
 def run_worker(task: str, jobs: list[dict], size: str = SIZE, designer: str = 'qwen') -> list[dict]:
     py = needs(designer)
+    if idle_seconds():
+        for other in ENVS:
+            if other != designer:
+                _talk(other, {'task': 'free'})
+        order = {'task': task, 'size': size, 'jobs': jobs}
+        done = _talk(designer, order)
+        if done is None:
+            start_server(designer, py)
+            done = _talk(designer, order)
+        if done is None or len(done) < len(jobs):
+            raise VoiceError(f'the voice server answered {0 if done is None else len(done)} of {len(jobs)}; see {log_file(designer)}')
+        return done
     with tempfile.TemporaryDirectory(prefix=f'{SLUG}-') as d:
         order, result = Path(d) / 'jobs.json', Path(d) / 'results.json'
         order.write_text(json.dumps({'task': task, 'size': size, 'jobs': jobs}), encoding='utf-8')
@@ -83,6 +190,18 @@ class Voice:
 
     def clip(self, mood: str) -> Path:
         return self.folder / f'{mood}.wav'
+
+    @property
+    def speaker(self) -> str:
+        '''The model that speaks this voice's lines.'''
+        name = str(self.data.get('speaker') or 'qwen')
+        if name not in SPEAKERS:
+            raise VoiceError(f'{self.path}: speaker is {name!r}; there is {", ".join(SPEAKERS)}')
+        return name
+
+    def act(self, mood: str) -> float:
+        '''How much a Chatterbox voice acts in a mood: 0.5 is plain, 1 is a lot.'''
+        return float((self.moods.get(mood) or {}).get('act') or 0.5)
 
     def ready(self, mood: str = HOME_MOOD) -> bool:
         return self.clip(mood).is_file() and bool((self.moods.get(mood) or {}).get('text'))
@@ -167,9 +286,9 @@ def audition(voice: Voice, mood: str, text: str, count: int, seed: int, style: s
         if not voice.ready():
             raise VoiceError(f'{voice.id} needs a {HOME_MOOD} clip first')
         clip = str(voice.clip(HOME_MOOD))
-        jobs = [{'ref': clip, 'ref_text': voice.moods[HOME_MOOD]['text'], 'home': clip, 'text': text, 'seed': seed + n, 'tries': 1, 'match': 0.0, **work} for n in range(count)]
-        task = 'clone'
-    needs(source if task == 'design' else 'qwen')
+        jobs = [{'ref': clip, 'ref_text': voice.moods[HOME_MOOD]['text'], 'home': clip, 'text': text, 'seed': seed + n, 'tries': 1, 'match': 0.0, 'act': voice.act(mood), **work} for n in range(count)]
+        task = 'clone' if voice.speaker == 'qwen' else f'clone_{voice.speaker}'
+    needs(source if task == 'design' else voice.speaker if task.startswith('clone_') else 'qwen')
     folder.mkdir(parents=True, exist_ok=True)
     if not add:
         for p in [*folder.glob('[0-9]*.wav'), folder / 'candidates.json', folder / 'text.txt']:
@@ -184,7 +303,7 @@ def audition(voice: Voice, mood: str, text: str, count: int, seed: int, style: s
             scored = run_worker('compare', [{'home': calm, 'audio': j['out'], 'others': work['others']} for j in jobs], size)
             done = [{**d, **x} for d, x in zip(done, scored)]
     else:
-        done = run_worker(task, jobs, size)
+        done = run_worker(task, jobs, size, designer=task.split('_')[1] if '_' in task else 'qwen')
     done = [{**d, 'made': m, **about} for d, m, about in zip(done, made, said)]
     notes = {**there, **{Path(d['out']).stem: {**{k: v for k, v in d.items() if k != 'out'}, 'text': text} for d in done}}
     (folder / 'candidates.json').write_text(json.dumps(notes, indent=1, ensure_ascii=False), encoding='utf-8')
@@ -247,7 +366,10 @@ def line_path(ep: Scene, line: Line) -> Optional[Path]:
     if not voice.ready(mood):
         return None
     h = hashlib.sha1(voice.clip(mood).read_bytes())
-    h.update(json.dumps([voice.moods[mood]['text'], spoken_text(ep, line), line.take, voice.data.get('size', SIZE)]).encode())
+    made = [voice.moods[mood]['text'], spoken_text(ep, line), line.take, voice.data.get('size', SIZE)]
+    if voice.speaker != 'qwen':
+        made += [voice.speaker, voice.act(mood)]
+    h.update(json.dumps(made).encode())
     return ep.takes / f'{voice_id(line.who)}-{h.hexdigest()[:12]}.wav'
 
 
@@ -310,16 +432,19 @@ def speak(ep: Scene, tries: int = 4, match: float = MATCH) -> list[dict]:
     if not todo:
         return []
     ep.takes.mkdir(exist_ok=True)
-    by_size: dict[str, list[dict]] = {}
+    by_model: dict[tuple[str, str], list[dict]] = {}
     for line, path in todo:
         voice = Voice(ep.voice(voice_id(line.who)))
         mood = mood_of(voice, line)
         job = {'ref': str(voice.clip(mood)), 'ref_text': voice.moods[mood]['text'], 'home': str(voice.clip(HOME_MOOD if voice.ready() else mood)),
-               'text': spoken_text(ep, line), 'language': voice.data.get('language', 'English'), 'seed': 7 + line.take, 'tries': tries, 'match': match, 'out': str(path)}
-        by_size.setdefault(str(voice.data.get('size', SIZE)), []).append(job)
+               'text': spoken_text(ep, line), 'language': voice.data.get('language', 'English'), 'seed': 7 + line.take, 'tries': tries, 'match': match,
+               'act': voice.act(mood), 'out': str(path)}
+        by_model.setdefault((voice.speaker, str(voice.data.get('size', SIZE))), []).append(job)
+    for speaker, _ in by_model:
+        needs(speaker)
     done = []
-    for size, jobs in by_size.items():
-        for job, result in zip(jobs, run_worker('clone', jobs, size)):
+    for (speaker, size), jobs in by_model.items():
+        for job, result in zip(jobs, run_worker('clone' if speaker == 'qwen' else f'clone_{speaker}', jobs, size, designer=speaker)):
             done.append({**result, 'text': job['text'], 'who': Path(job['out']).name.rsplit('-', 1)[0]})
     book = ep.takes / 'lines.json'
     notes = json.loads(book.read_text(encoding='utf-8')) if book.is_file() else {}

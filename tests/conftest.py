@@ -16,6 +16,7 @@ def settings(tmp_path, monkeypatch):
     for key in ('ROOT', 'CACHE', 'MODELS'):
         monkeypatch.delenv(f'CUTAWAY_{key}', raising=False)
     monkeypatch.setenv('CUTAWAY_HOME', str(tmp_path / 'home'))
+    monkeypatch.setenv('CUTAWAY_VOICE_IDLE', '0')
     return tmp_path / 'home' / 'config.yaml'
 
 
@@ -64,7 +65,7 @@ def studio(tmp_path, font, monkeypatch):
 @pytest.fixture
 def speech_model(tmp_path, monkeypatch):
     '''Voice environments whose models are the ones in stubs/.'''
-    for name in ('voice', 'voice-voxcpm'):
+    for name in ('voice', 'voice-voxcpm', 'voice-chatterbox'):
         py = tmp_path / 'home' / name / 'bin' / 'python'
         py.parent.mkdir(parents=True)
         py.write_text(f'#!/bin/sh\nPYTHONPATH={HERE / "stubs"} exec {sys.executable} "$@"\n')
