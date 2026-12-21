@@ -4,7 +4,7 @@ Last updated: 20261221
 
 ---
 
-## Unreleased
+## Released in 20261221
 
 ### Fixed
 - A scene can be named by a Windows path, such as `C:\films\show\scenes\ep1` or `.\ep1`.
@@ -14,7 +14,9 @@ Last updated: 20261221
 - Tests run on every push to dev, and no longer again on main, which only ever gets what dev has.
 - Release builds only from a tag on a commit main has. A run on a branch, or on a tag main doesn't have, stops before building.
 
-## Released in 20261221
+### Changed: built on
+- indevlin-appkit 20261221
+- indevlin-conduits 20261221
 
 ### Changed: the window is built on indevlin-appkit
 - The window's frame, its look, Help, the `help` command and the debug log come from [indevlin-appkit](https://github.com/indevlin/indevlin-appkit), a submodule in `vendor/indevlin-appkit`, shared with Pressroom, Proprietor and Indevlin Game Studio. Clone with `--recurse-submodules`, or run `git submodule update --init` in a copy that has none.
