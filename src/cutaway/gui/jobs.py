@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
+
+
+def roots() -> list[str]:
+    '''The folders this copy of the program and the shared kit are imported from.'''
+    import indevlin.appkit
+
+    return list(dict.fromkeys(str(Path(m).resolve().parents[n]) for m, n in ((__file__, 2), (indevlin.appkit.__file__, 2))))
 
 
 def command() -> list[str]:
@@ -41,8 +49,7 @@ class Jobs(QObject):
         self.progress = ''
         p = self.process = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
-        src = str(Path(__file__).resolve().parent.parent.parent)
-        env.insert('PYTHONPATH', src + (f':{env.value("PYTHONPATH")}' if sys.platform != 'win32' and env.value('PYTHONPATH') else ''))
+        env.insert('PYTHONPATH', os.pathsep.join([*roots(), *filter(None, [env.value('PYTHONPATH')])]))
         env.insert('PYTHONIOENCODING', 'utf-8')
         p.setProcessEnvironment(env)
         p.setProcessChannelMode(QProcess.MergedChannels)

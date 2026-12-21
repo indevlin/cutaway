@@ -23,4 +23,6 @@ INCLUDE = ['README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'li
 
 def check() -> str:
     '''What else stops a build, if anything.'''
+    if not (Path(__file__).resolve().parent.parent / 'vendor' / 'indevlin-appkit' / 'src' / 'indevlin').is_dir():
+        return 'vendor/indevlin-appkit is empty: git submodule update --init'
     return ''

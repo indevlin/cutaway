@@ -16,19 +16,24 @@ from PySide6.QtWidgets import (
     QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .. import NAME, __version__, cardshop, casting, checks, config, edit, files, layout, publish, render, targets, voices
+from .. import NAME, cardshop, casting, checks, config, edit, files, layout, publish, render, targets, voices
 from ..config import ConfigError
 from ..director import clock, plain, timeline
 from ..helpdocs import book
+from ..identity import app
 from ..model import Scene, SceneError, frozen_note, load, read_yaml
-from . import player, threads
+from indevlin.appkit.gui import threads
+
+from . import player
 from .filepage import GLYPHS, FilePage, kind
 from ..forms import Known
 from .form import FormScript
 from .framing import Framing
 from .jobs import Jobs
-from .style import start
-from .tree import Row, Tree
+from indevlin.appkit.gui.window import Window
+
+from .look import start
+from indevlin.appkit.gui.tree import Row, Tree
 from .widgets import ERRORS, Picture, Script, ask, button, card, confirm, discard, hbox, label, mono, warn
 
 def pixmap(im) -> QPixmap:
@@ -516,10 +521,11 @@ class Voices(QWidget):
         self.said.setText(f'{folder.name} needs a credit where the film is shown: {owed}' if owed and mood == voices.HOME_MOOD else '')
 
 
-class MainWindow(QMainWindow):
+class MainWindow(Window):
+    APP = app()
+
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(NAME)
         self.resize(1360, 880)
         self.setMinimumSize(1060, 680)
         self.jobs = Jobs(self)
@@ -530,7 +536,6 @@ class MainWindow(QMainWindow):
         self.file: Optional[Path] = None  # when a file or folder is shown, and not the scene itself
         self.ep: Optional[Scene] = None
         self.shown: tuple = ()
-        self.help_window = None
         self.read_as: tuple = ()  # the files as they were when last shown
         self.watcher = QFileSystemWatcher(self)
         self.settling = QTimer(self)
@@ -662,40 +667,29 @@ class MainWindow(QMainWindow):
 
     # ── menus ────────────────────────────────────────────────────────────────────────────
 
-    def build_menus(self) -> None:
-        def menu(title: str, entries) -> None:
-            m = QMenu(title, self)
-            self.menuBar().addMenu(m)
-            for e in entries:
-                if e is None:
-                    m.addSeparator()
-                    continue
-                a = QAction(e[0], self)
-                if e[1]:
-                    a.setShortcut(QKeySequence(e[1]))
-                a.triggered.connect(lambda _=False, f=e[2], s=len(e) > 3: f() if not s or self.ep else None)
-                m.addAction(a)
+    def books(self) -> list:
+        return [book()]
 
-        menu('&File', (
+    def build_menus(self) -> None:
+        def scene(f):
+            return lambda: f() if self.ep else None
+
+        self.menu('&File', (
             ('New scene…', 'Ctrl+N', self.new_scene), ('Folder for projects…', '', self.choose_root), None,
             ('Save', 'Ctrl+S', self.save), ('Add files…', 'Ctrl+I', lambda: self.project and self.add_files(self.file if self.file and self.file.is_dir() else self.scene or self.project)),
             ('Show the folder', '', lambda: self.show_folder(self.scene or self.project)), None, ('Quit', 'Ctrl+Q', self.close)))
-        menu('&Scene', (
-            ('Check', 'Ctrl+K', self.check, 1), ('Speak the lines', 'Ctrl+L', self.speak, 1), ('Render a draft', 'Ctrl+D', self.draft, 1), ('Render', 'Ctrl+R', self.render, 1),
-            ('Render every target', 'Ctrl+Shift+R', self.render_all, 1), None, ('Targets…', 'Ctrl+T', self.choose_targets, 1),
-            ('Write the files for a website', '', lambda: self.command('write the files for a website', ['export', str(self.scene)], self.reread), 1),
+        self.menu('&Scene', (
+            ('Check', 'Ctrl+K', scene(self.check)), ('Speak the lines', 'Ctrl+L', scene(self.speak)), ('Render a draft', 'Ctrl+D', scene(self.draft)), ('Render', 'Ctrl+R', scene(self.render)),
+            ('Render every target', 'Ctrl+Shift+R', scene(self.render_all)), None, ('Targets…', 'Ctrl+T', scene(self.choose_targets)),
+            ('Write the files for a website', '', scene(lambda: self.command('write the files for a website', ['export', str(self.scene)], self.reread))),
             ('Export to Pressroom site…', '', self.to_pressroom), None,
-            ('Comic pages from its views', '', lambda: self.command('make comic pages', ['comic', 'new', str(self.scene)], self.after_comic), 1),
-            ('Comic page from pictures…', '', self.comic_from_pictures, 1),
-            ('Draw the comic pages', '', lambda: self.command('draw the comic pages', ['comic', 'draw', str(self.scene)], self.reread), 1), None,
-            ('Make it the template for new scenes', '', lambda: self.command('template', ['template', 'save', str(self.scene), '--project', self.project.name]), 1),
-            ('Empty its cache', '', lambda: self.command('empty the cache', ['clean', f'{self.project.name}/{self.scene.name}']), 1)))
-        self.theme_menu()
-        pages = book().pages()
-        menu('&Help', (
-            ('Contents', 'F1', self.help), ('Search…', 'Ctrl+Shift+H', lambda: self.help(search=True)), None, *((p.title, '', lambda n=p.name: self.help(n)) for p in pages[1:]), None,
-            ('Check the installation', '', lambda: self.command('check the installation', ['doctor'])),
-            (f'About {NAME}', '', self.about)))
+            ('Comic pages from its views', '', scene(lambda: self.command('make comic pages', ['comic', 'new', str(self.scene)], self.after_comic))),
+            ('Comic page from pictures…', '', scene(self.comic_from_pictures)),
+            ('Draw the comic pages', '', scene(lambda: self.command('draw the comic pages', ['comic', 'draw', str(self.scene)], self.reread))), None,
+            ('Make it the template for new scenes', '', scene(lambda: self.command('template', ['template', 'save', str(self.scene), '--project', self.project.name]))),
+            ('Empty its cache', '', scene(lambda: self.command('empty the cache', ['clean', f'{self.project.name}/{self.scene.name}'])))))
+        self.view_menu([('Audio player…', '', lambda: player.choose(self))])
+        self.help_menu([('Check the installation', '', lambda: self.command('check the installation', ['doctor']))])
 
     def comic_from_pictures(self) -> None:
         from ..model import IMAGES
@@ -722,48 +716,6 @@ class MainWindow(QMainWindow):
         args = pressroom.ask(self, self.project, self.scene)
         if args:
             self.command('export to Pressroom', args, self.reread)
-
-    def theme_menu(self) -> None:
-        from PySide6.QtGui import QActionGroup
-
-        from . import style
-
-        m = self.menuBar().addMenu('&View')
-        m.addAction('Audio player…', lambda: player.choose(self))
-        sub = m.addMenu('Colours')
-        group = QActionGroup(self)
-        now = style.chosen()
-        for value, title in (('system', 'Same as the desktop'), ('light', 'Light'), ('dark', 'Dark')):
-            a = QAction(title, self, checkable=True)
-            a.setChecked(value == now)
-            a.triggered.connect(lambda _=False, v=value: self.set_theme(v))
-            group.addAction(a)
-            sub.addAction(a)
-
-    def set_theme(self, choice: str) -> None:
-        from . import style
-
-        style.remember(choice)
-        if style.resolve(choice) != style.SCHEME:
-            QMessageBox.information(self, NAME, f'{NAME} uses these colours from the next time it opens.')
-
-    def about(self) -> None:
-        from ..legal import DISCLAIMER
-
-        QMessageBox.about(self, f'About {NAME}', f'<b>{NAME} {__version__}</b><p>Films made from still pictures.<br>Indevlin, LLC · '
-                          f'<a href="https://www.indevlin.com">indevlin.com</a></p><p>MIT License.</p><p style="font-size:small">{DISCLAIMER}</p>')
-
-    def help(self, page: str = '', search: bool = False) -> None:
-        from .help import HelpWindow
-
-        if self.help_window is None:
-            self.help_window = HelpWindow([book()], self, f'{NAME} help')
-        if page:
-            self.help_window.open(page)
-        self.help_window.show()
-        self.help_window.raise_()
-        if search:
-            self.help_window.search.setFocus()
 
     # ── projects and scenes ──────────────────────────────────────────────────────────────
 
@@ -1311,7 +1263,7 @@ def read_yaml_or(path: Path) -> dict:
 
 
 def run(scene: str = '') -> int:
-    app = start(sys.argv[:1], NAME)
+    qapp = start(sys.argv[:1])
     w = MainWindow()
     if scene:
         from ..cli import located
@@ -1319,4 +1271,4 @@ def run(scene: str = '') -> int:
         path = located(scene).resolve()
         w.open(path.parent.parent, path)
     w.show()
-    return app.exec()
+    return qapp.exec()

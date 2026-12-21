@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 from .. import forms
 from ..forms import OMIT, Choice, Curve, Flag, Group, Items, Known, Named, Number, Numbers, Text, Value, Variant, Yaml, empty
 from ..identity import NAME
-from .style import INK, icon
+from indevlin.appkit.gui.style import INK, icon
 from .widgets import Script, button, confirm, label
 
 ORG = 'Indevlin'

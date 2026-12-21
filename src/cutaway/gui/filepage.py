@@ -12,8 +12,10 @@ from PySide6.QtWidgets import QListView, QListWidget, QListWidgetItem, QStackedW
 from .. import characters, files, layout
 from ..director import clock
 from ..model import IMAGES, read_yaml
-from . import player, threads
-from .style import MUTED, icon
+from indevlin.appkit.gui import threads
+
+from . import player
+from indevlin.appkit.gui.style import MUTED, icon
 from .widgets import Picture, Script, button, hbox, label
 
 FILMS = ('.mp4', '.mov', '.mkv', '.webm')

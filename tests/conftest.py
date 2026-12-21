@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / 'src'))
+sys.path[:0] = [str(HERE.parent / 'src'), str(HERE.parent / 'vendor' / 'indevlin-appkit' / 'src')]
 
 
 @pytest.fixture(autouse=True)

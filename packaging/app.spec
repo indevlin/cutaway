@@ -9,17 +9,19 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / 'src'
 PACKAGE = SRC / 'cutaway'
+KIT = ROOT / 'vendor' / 'indevlin-appkit' / 'src'
 NAME = 'Cutaway'
-sys.path.insert(0, str(SRC))
+sys.path[:0] = [str(SRC), str(KIT)]
 
 # Sources go in as files too: a render remembers which code drew it, and the voice environment runs voice_worker.py.
 datas = [(str(p), str(Path('cutaway') / p.parent.relative_to(PACKAGE))) for p in PACKAGE.rglob('*') if p.is_file() and p.suffix != '.pyc' and (p.suffix != '.py' or p.parent == PACKAGE)]
 datas += [(str(ROOT / 'version'), 'cutaway'), (str(ROOT / 'docs'), 'cutaway/docs')]
-hidden = ['PySide6.QtSvg', *collect_submodules('cutaway'), *collect_submodules('rich')]
+datas += [(str(p), 'indevlin/appkit/gui/icons') for p in (KIT / 'indevlin' / 'appkit' / 'gui' / 'icons').glob('*.svg')]
+hidden = ['PySide6.QtSvg', *collect_submodules('cutaway'), *collect_submodules('indevlin.appkit'), *collect_submodules('rich')]
 more_datas, binaries, more_hidden = collect_all('textual')
 
 a = Analysis(
-    [str(ROOT / 'packaging' / 'entry.py')], pathex=[str(SRC)], binaries=binaries, datas=datas + more_datas, hiddenimports=hidden + more_hidden,
+    [str(ROOT / 'packaging' / 'entry.py')], pathex=[str(SRC), str(KIT)], binaries=binaries, datas=datas + more_datas, hiddenimports=hidden + more_hidden,
     excludes=['tkinter', 'pytest', 'IPython', 'matplotlib', 'torch', 'PySide6.QtNetwork', 'PySide6.QtQml', 'PySide6.QtQuick'])
 
 # On Linux fonts are found by the system's own libraries: older ones can't read a newer system's settings.

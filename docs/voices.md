@@ -31,7 +31,7 @@ An RTX 3050 was sold with 8 GB and with 6 GB, so check which one this prints.
 
 ```sh
 sudo pacman -S --needed uv sox ffmpeg espeak-ng    # or your system's own names for them
-git clone https://github.com/indevlin/cutaway.git
+git clone --recurse-submodules https://github.com/indevlin/cutaway.git
 cd cutaway
 scripts/install-voices.sh
 cutaway doctor

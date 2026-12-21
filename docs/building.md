@@ -3,10 +3,14 @@
 ## From the source
 
 ```sh
-git clone https://github.com/indevlin/cutaway.git
+git clone --recurse-submodules https://github.com/indevlin/cutaway.git
 cd cutaway
 scripts/build.sh --deps
 ```
+
+The window, its look, Help and the debug log come from
+[indevlin-appkit](https://github.com/indevlin/indevlin-appkit), in `vendor/indevlin-appkit`. In a
+copy cloned without it, `git submodule update --init` fetches it.
 
 `python3 run.py` runs it without building: with nothing after it the window, else a
 command. It needs the packages that `--deps` installs, and Python 3.11 or later.

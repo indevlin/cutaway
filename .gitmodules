@@ -1,0 +1,4 @@
+[submodule "vendor/indevlin-appkit"]
+	path = vendor/indevlin-appkit
+	url = https://github.com/indevlin/indevlin-appkit.git
+	branch = main

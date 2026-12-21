@@ -12,7 +12,9 @@ import webbrowser
 from pathlib import Path
 
 from .identity import ENV_PREFIX
-from . import NAME, SLUG, __version__, cardshop, debuglog, casting, characters, checks, config, files, layout, picker, publish, styles, targets, voices
+from indevlin.appkit import debuglog
+
+from . import NAME, SLUG, __version__, cardshop, casting, characters, checks, config, files, layout, picker, publish, styles, targets, voices
 from .camera import MOVES
 from .config import ConfigError
 from .director import Timeline, clock, plain, timeline
@@ -558,9 +560,9 @@ def cmd_tui(_a) -> int:
 
 def cmd_gui(a) -> int:
     try:
-        from .gui import style
+        from .gui import look
 
-        style.start(sys.argv[:1], NAME)  # colours first: the window's modules read them as they load
+        look.start(sys.argv[:1])  # colours first: the window's modules read them as they load
         from .gui.main import run
     except ImportError as exc:
         fail(f'the window needs PySide6: pip install PySide6-Essentials ({exc})')

@@ -19,9 +19,10 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from cutaway import config, publish  # noqa: E402
 from cutaway.camera import matrix  # noqa: E402
-from cutaway.gui import threads  # noqa: E402
+from indevlin.appkit.gui import threads  # noqa: E402
+
 from cutaway.gui.main import MainWindow  # noqa: E402
-from cutaway.gui.style import start  # noqa: E402
+from cutaway.gui.look import start  # noqa: E402
 from cutaway.identity import NAME  # noqa: E402
 
 
@@ -30,7 +31,7 @@ def opened(studio, tmp_path):
     ep = studio('  - {name: one, view: ada, for: 1, lines: [{ada: Hello}]}\n  - {name: two, card: title}\n',
                 project='targets: {youtube: {size: [320, 180]}, shorts: {size: [180, 320]}}\n')
     config.store('root', str(tmp_path / 'work'))
-    start(['test'], 'test')
+    start(['test'])
     w = MainWindow()
     w.show()
     w.open(ep.project_dir, ep.path.parent)
@@ -443,7 +444,7 @@ def test_a_cards_settings_follow_its_style(opened):
 def test_the_audio_player_is_asked_for_once(tmp_path, monkeypatch):
     from cutaway.gui import player
 
-    start(['test'], 'test')
+    start(['test'])
     QSettings('Indevlin', NAME).remove(player.KEY)
     clip = tmp_path / 'a.wav'
     clip.write_bytes(b'RIFF')

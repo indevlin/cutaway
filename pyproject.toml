@@ -35,16 +35,18 @@ Changelog = "https://github.com/indevlin/cutaway/blob/main/CHANGELOG.md"
 cutaway = "cutaway.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "vendor/indevlin-appkit/src"]
 
 [tool.setuptools.package-data]
-cutaway = ["data/*.yaml", "fonts/*", "styles/*.yaml", "gui/icons/*.svg"]
+cutaway = ["data/*.yaml", "fonts/*", "styles/*.yaml"]
+"indevlin.appkit.gui" = ["icons/*.svg"]
 
 [tool.setuptools.dynamic]
 version = { file = "version" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "vendor/indevlin-appkit/src"]
 
 [tool.ruff]
 line-length = 150

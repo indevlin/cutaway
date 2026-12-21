@@ -95,7 +95,7 @@ menu, under `?` in the terminal interface, in `cutaway help`, and on the
 ## Building and testing
 
 ```sh
-git clone https://github.com/indevlin/cutaway.git
+git clone --recurse-submodules https://github.com/indevlin/cutaway.git
 cd cutaway
 scripts/build.sh --deps       # one binary, in dist/
 python3 -m pytest

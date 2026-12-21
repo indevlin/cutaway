@@ -255,7 +255,10 @@ class CutawayApp(App):
         log.write(f'── {title}')
         state.update(f'[cyan]{title}…[/]')
         own = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, '-u', '-m', __package__]
-        env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONPATH': os.pathsep.join(filter(None, (str(Path(__file__).resolve().parent.parent), os.environ.get('PYTHONPATH'))))}
+        import indevlin.appkit
+
+        kit = str(Path(indevlin.appkit.__file__).resolve().parents[2])
+        env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONPATH': os.pathsep.join(filter(None, (str(Path(__file__).resolve().parent.parent), kit, os.environ.get('PYTHONPATH'))))}
         try:
             p = self.process = await asyncio.create_subprocess_exec(*own, *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, env=env)
             async for line in p.stdout:

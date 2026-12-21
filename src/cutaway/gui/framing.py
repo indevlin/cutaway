@@ -14,9 +14,9 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QListVi
 from .. import edit
 from ..camera import MOVES
 from ..model import Scene, SceneError, pictures
-from . import threads
+from indevlin.appkit.gui import threads
 from .filepage import small
-from .style import ACCENT
+from indevlin.appkit.gui.style import ACCENT
 from .widgets import button, field, label, warn
 
 

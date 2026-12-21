@@ -6,6 +6,10 @@ Last updated: 20261221
 
 ## Unreleased
 
+### Changed: the window is built on indevlin-appkit
+- The window's frame, its look, Help, the `help` command and the debug log come from [indevlin-appkit](https://github.com/indevlin/indevlin-appkit), a submodule in `vendor/indevlin-appkit`, shared with Pressroom, Proprietor and Indevlin Game Studio. Clone with `--recurse-submodules`, or run `git submodule update --init` in a copy that has none.
+- Cutaway keeps its colours. In light colours the buttons' and the tree's icons are drawn dark; they were drawn in the dark colours' ink. The drop-down arrow and the tree's arrows follow the colours too, and the Help window shows typographic quotes.
+
 ### Added
 - **Scene > Export to Pressroom site…** asks which site (remembered for each project), writes the website files and runs Pressroom on them. `cutaway pressroom SCENE --site FOLDER` does the same from a terminal.
 - Chatterbox (Resemble AI, MIT) can speak a voice's lines: `speaker: chatterbox` in voice.yaml, with `act` on a mood for how much it acts. English and 22 other languages, in 8 GB. `scripts/install-voices.sh --chatterbox` sets it up.
