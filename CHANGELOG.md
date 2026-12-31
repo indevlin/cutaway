@@ -1,10 +1,10 @@
 # cutaway CHANGELOG
 
-Last updated: 20261221
+Last updated: 20261231
 
 ---
 
-## Unreleased
+## Released in 20261231
 
 ### Added: over
 - A part's `over` lays video clips, pictures and effects on top of its picture: sparks, a flare, a warning sign, smoke. Each has `at`, `for`, `blend` (`normal`, `screen`, `add`, `multiply`), `opacity`, `box`, `fade`, `loop`, `skip` and `speed`. A WebM, MOV, GIF or PNG keeps its see-through parts.
