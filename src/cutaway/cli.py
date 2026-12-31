@@ -574,12 +574,27 @@ def cmd_gui(a) -> int:
     return run(a.scene or '')
 
 
-def cmd_list(_a) -> int:
+def cmd_list(a) -> int:
+    from .overlays import KINDS as OVERS
+
     print('targets  ' + ', '.join(targets.BUILT_IN) + ', or your own')
     print('moves    ' + ', '.join(MOVES) + ', or a list of steps')
     print('effects  ' + ', '.join(EFFECTS))
+    print('over     ' + ', '.join(OVERS) + ', or a clip or picture file')
     print('rooms    ' + ', '.join(ROOMS) + ', none')
     print('sounds   ' + ', '.join(sorted(SOUNDS)) + ', or a file name')
+    project = project_folder(a.project) if a.project or current() else None
+    if project:
+        scene = None
+        if a.scene:
+            scene = project / 'scenes' / a.scene
+            if not (scene / 'scene.yaml').is_file():
+                fail(f'no scene called {a.scene} in {project.name}')
+        for kind, what in (('sounds', 'sounds'), ('clips', 'clips')):
+            names = layout.listed(project, scene, kind)
+            print(c('2', f'\n{what} in {project.name}' + (f'/{scene.name}' if scene else '') + f': {len(names)}'))
+            for name in names:
+                print(f'  {name}')
     return 0
 
 
@@ -846,7 +861,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--all', action='store_true', help='a film for every target')
     p.add_argument('--jobs', type=int, default=0, help='cuts drawn at once (default: one per core)')
     p.add_argument('--open', action='store_true')
-    add('list', cmd_list, 'the moves, effects, rooms and sounds there are', False)
+    p = add('list', cmd_list, 'the moves, effects, rooms and sounds there are, and your sound files and clips', False)
+    p.add_argument('scene', nargs='?', default='', help="a scene, to include its own files")
+    p.add_argument('--project', default='', help='a project other than the one you are in')
 
     p = add('voice', cmd_voice, 'make and keep character voices', False)
     p.add_argument('action', choices=['list', 'audition', 'play', 'keep', 'compare', 'sources', 'people', 'stop'], help='stop: unload the speech models now')

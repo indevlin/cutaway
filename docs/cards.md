@@ -27,6 +27,17 @@ closing: [credit]                # and after
 In a scene, `card: series` is a part like any other, and a card's name alone is
 short for it. `card: black` is always there.
 
+A scene can have cards of its own, for a moment only it needs, such as a "Five hours
+later":
+
+```yaml
+# scene.yaml
+cards:
+  later: {style: strip, for: 2.4, text: Five hours later, small: '', sounds: [whoosh]}
+parts:
+  - later
+```
+
 Words can hold `{name}`, `{subtitle}`, `{title}` and `{number}`.
 
 ## Styles
@@ -134,7 +145,8 @@ layers:
 | `paint: [LINE, …]` | words sprayed on a wall | `behind`, `wear`, `light`, `font` |
 | `scan: 0 to 1` | a worn screen over what's below | |
 
-Any layer can have `start` and `end`, in seconds. `art`, `text` and `box` can
+Any layer can have `start` and `end`, in seconds; `end-1` is a second before the
+card ends. `art`, `text` and `box` can
 come in by `fade`, `rise`, `slide` or `drop`, a `box` by `wipe` as well, taking
 `over` seconds. A layer with nothing to show is left out.
 

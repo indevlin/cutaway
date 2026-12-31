@@ -15,7 +15,7 @@ from typing import Any, Optional
 import yaml
 
 from . import config, targets
-from .layout import named, place
+from .layout import found, named, place
 from .identity import SLUG
 from .styles import TIMING
 
@@ -67,13 +67,32 @@ class View:
     cutout: Optional[Cutout] = None
 
 
+def moment(value: Any, where: str) -> Any:
+    '''A time as written: seconds, or 'end' and 'end-0.5' for that long before the end.'''
+    if value is None or isinstance(value, bool):
+        return None if value is None else _bad_moment(value, where)
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace(' ', '')
+    if re.fullmatch(r'end(-\d+(\.\d+)?)?', text):
+        return text
+    try:
+        return float(text)
+    except ValueError:
+        return _bad_moment(value, where)
+
+
+def _bad_moment(value: Any, where: str):
+    raise SceneError(f'{where}: {value!r} is not a time; use seconds, or end-0.5 for half a second before the end')
+
+
 @dataclass
 class Line:
     who: str
     text: str
     mood: str = ''
     say: str = ''
-    at: Optional[float] = None
+    at: Any = None
     length: Optional[float] = None
     gap: Optional[float] = None
     take: int = 0
@@ -83,7 +102,7 @@ class Line:
 @dataclass
 class Sound:
     name: str
-    at: Optional[float] = None
+    at: Any = None
     gain: float = 1.0
     pan: float = 0.0
 
@@ -105,6 +124,68 @@ class Music:
     loop: bool = True
     #: how far it drops under the voices: 0 not at all, 1 to silence
     duck: float = 0.7
+
+
+@dataclass
+class Over:
+    '''Something laid over the picture: a clip, a picture, or one of the built-in effects.'''
+
+    file: str = ''
+    effect: str = ''
+    #: when it starts, in seconds into the part, or from its end
+    at: Any = 0.0
+    #: how long: a clip's own length, a flash's half second, or else to the part's end
+    length: Any = None
+    blend: str = 'normal'
+    #: 0 to 1, or [[time, value], ...]
+    opacity: Any = 1.0
+    #: left, top, width, height in percent; the whole frame when left out
+    box: Optional[tuple] = None
+    fade: float = 0.0
+    loop: bool = False
+    #: seconds into the clip it starts from
+    skip: float = 0.0
+    color: str = ''
+    #: how strong an effect is, 0 to 1 or more, or [[time, value], ...]
+    amount: Any = 1.0
+    #: how fast a clip plays
+    speed: float = 1.0
+
+
+BLENDS = ('normal', 'screen', 'add', 'multiply')
+
+
+def make_over(data: Any, where: str) -> Over:
+    '''One of a part's over: a file name, an effect's name, or a table.'''
+    from .overlays import KINDS
+
+    if isinstance(data, str):
+        data = {'effect': data} if data in KINDS else {'file': data}
+    if not isinstance(data, dict):
+        raise SceneError(f'{where}: {data!r} is not a clip, a picture or an effect')
+    data = dict(data)
+    allowed = ['file', 'effect', 'at', 'for', *(k for k in Over.__dataclass_fields__ if k not in ('file', 'effect', 'at', 'length'))]
+    extra = [str(k) for k in data if k not in allowed]
+    if extra:
+        raise SceneError(f'{where}: unknown {", ".join(extra)}; it takes {", ".join(allowed)}')
+    if 'for' in data:
+        data['length'] = data.pop('for')
+    o = Over(**data)
+    if bool(o.file) == bool(o.effect):
+        raise SceneError(f'{where}: needs a file or an effect ({", ".join(KINDS)}), not both')
+    if o.effect and o.effect not in KINDS:
+        raise SceneError(f'{where}: no effect called {o.effect!r}; there is {", ".join(KINDS)}')
+    if o.blend not in BLENDS:
+        raise SceneError(f'{where}: blend is {", ".join(BLENDS)}')
+    if o.box is not None:
+        if not isinstance(o.box, (list, tuple)) or len(o.box) != 4:
+            raise SceneError(f'{where}: box is [left, top, width, height] in percent')
+        o.box = tuple(float(x) for x in o.box)
+    o.at = moment(o.at, where) or 0.0
+    o.length = moment(o.length, where)
+    if o.speed <= 0:
+        raise SceneError(f'{where}: speed is more than 0')
+    return o
 
 
 @dataclass
@@ -134,6 +215,7 @@ class Part:
     level: Any = None
     muffle: Any = None
     establish: bool = True
+    over: list[Over] = field(default_factory=list)
 
     @property
     def lines(self) -> list[Line]:
@@ -218,6 +300,14 @@ class Scene:
 
     def voice(self, name: str) -> Path:
         return voice_folder(self.project_dir, name)
+
+    def sound(self, name: str) -> Optional[Path]:
+        '''An audio file named in either yaml, or None.'''
+        return found(self.project_dir, self.path.parent, 'sounds', str(name))
+
+    def clip(self, name: str) -> Optional[Path]:
+        '''A clip or picture to lay over a shot, or None.'''
+        return found(self.project_dir, self.path.parent, 'clips', str(name))
 
     def option(self, dotted: str, default: Any = None) -> Any:
         node: Any = self.settings
@@ -336,7 +426,9 @@ def make_item(data: Any, cast: dict[str, Person], where: str):
     if 'sound' in data:
         s = data.pop('sound')
         fields = {**(s if isinstance(s, dict) else {'name': str(s)}), **data}
-        return Sound(**_known(Sound, fields, where))
+        made = Sound(**_known(Sound, fields, where))
+        made.at = moment(made.at, where)
+        return made
     if 'cut' in data:
         return Beat(float(data.pop('for', 1.2)), str(data.pop('cut')))
     if 'pause' in data:
@@ -348,7 +440,9 @@ def make_item(data: Any, cast: dict[str, Person], where: str):
             if 'for' in data:
                 data['length'] = data.pop('for')
             fields = _known(Line, {'who': m.group(1), 'text': text, 'mood': (m.group(2) or '').strip(), **data}, where)
-            return Line(**fields)
+            made = Line(**fields)
+            made.at = moment(made.at, where)
+            return made
     raise SceneError(f'{where}: nobody in the cast is called {", ".join(map(str, data))}')
 
 
@@ -380,6 +474,8 @@ def make_part(data: dict, n: int, ep_views: dict[str, View], cast: dict[str, Per
         part.items.append(made)
     for i, item in enumerate(data.pop('sounds', []) or []):
         part.items.append(make_item({'sound': item} if not (isinstance(item, dict) and 'sound' in item) else item, cast, f'{where} sound {i + 1}'))
+    over = data.pop('over', None)
+    part.over = [make_over(o, f'{where} over {i + 1}') for i, o in enumerate(over if isinstance(over, list) else [over] if over else [])]
     for key in KEYED:
         if key in data:
             value = data.pop(key)

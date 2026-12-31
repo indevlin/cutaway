@@ -5,7 +5,8 @@ files are YAML. In the window, both are forms with a field for each setting belo
 see [The window](window.md#the-form). This page is the reference for either way.
 
 Places in a picture are percentages of it: `[50, 50]` is the middle, `[0, 0]`
-the top left. Times are seconds.
+the top left. Times are seconds. Wherever a time goes, `end` and `end-0.5` count back
+from the end of the part, or of the card.
 
 A line of dialogue that contains `:` `#` `?` or quotes goes in `"quotes"`.
 
@@ -86,9 +87,13 @@ Its own `opening`, `closing` or `targets` replaces the project's; `false` leaves
 
 ## Files
 
-Pictures are found in the scene's `shots/`, then `global/shots/`, then its characters'. Fonts, art and
-sound files are looked for beside scene.yaml, then beside project.yaml, then in `global/` and
-`resources/`.
+Pictures are found in the scene's `shots/`, then `global/shots/`, then its characters'. Fonts and art
+are looked for beside scene.yaml, then beside project.yaml, then in `global/` and `resources/`.
+
+Sound files are looked for in the same places, and in the scene's `sounds/` and `global/sounds/`;
+clips and pictures to lay over a shot in the scene's `clips/` and `global/clips/` too. Folders inside
+those are fine: `global/sounds/impacts/hit.wav` is named `impacts/hit.wav`. `cutaway list` shows
+every one a project has, and the window offers them in its dropdowns.
 
 ## Views
 
@@ -153,7 +158,7 @@ out of them.
 Without `for`, a part lasts as long as its lines. `lead` and `tail` set the
 silence around them.
 
-`card` is `black`, or a card from `project.yaml`: [cards.md](cards.md).
+`card` is `black`, or a card from `project.yaml` or the scene: [cards.md](cards.md).
 
 ### Lines
 
@@ -173,6 +178,8 @@ lines:
 ```
 
 `say: mine.wav` plays a recording of yours from the scene's `lines/` folder.
+
+A line `at: end-2` starts two seconds before the end of the part's `for`, so it needs one.
 
 ### Conversations
 
@@ -216,6 +223,39 @@ dim: [[end-1, 1], [end, 0]]
 light: 1                         # a failing lamp
 ```
 
+### Over
+
+`over` lays clips, pictures and effects on top of the picture, in order:
+
+```yaml
+- name: fired-up
+  view: cockpit
+  over:
+    - {effect: flash, at: 0.8, color: amber}
+    - {file: sparks.mp4, at: 0.8, blend: screen, box: [30, 30, 40, 40]}
+    - {file: warning.png, at: 0.2, box: [5, 5, 25, 12], fade: 0.3}
+    - {effect: grain, amount: 0.3}
+```
+
+| Key | Meaning |
+|---|---|
+| `file` | a video clip (`.mp4`, `.webm`, `.mov`, `.mkv`, `.gif`) or a picture |
+| `effect` | in place of a file: `flash`, `grain`, `glitch`, `scanlines` or `tint` |
+| `at` | seconds into the part; `end-0.5` counts from its end |
+| `for` | how long; a clip lasts its own length, a flash half a second, anything else to the part's end |
+| `blend` | `normal`; `screen` or `add` for a clip shot on black, such as sparks or a flare; `multiply` for dirt and shadow |
+| `opacity` | 0 to 1, or `[[time, value], ...]` |
+| `box` | `[left, top, width, height]` in percent; the whole frame when left out |
+| `fade` | seconds it fades in and out |
+| `loop` | plays again from the start until the part ends |
+| `skip`, `speed` | seconds into the clip it starts from; how fast it plays |
+| `color` | for `flash` and `tint`: `#rrggbb` or a name from `palette` |
+| `amount` | how strong an effect is, 0 to 1, or `[[time, value], ...]` |
+
+A WebM, MOV or GIF made with see-through parts keeps them, and so does a PNG. A clip
+without them covers its box, unless its blend is `screen` or `add`. Times are from the
+start of the part, so in a conversation a layer carries on across its cuts.
+
 ### Sound
 
 `room` is the background: `bar`, `hangar`, `cockpit`, `quiet` or `none`.
@@ -227,6 +267,7 @@ light: 1                         # a failing lamp
 sounds:
   - {name: thump, at: 2.7, gain: 0.8, pan: -0.3}
   - {name: music.ogg, at: 0, gain: 0.4}
+  - {name: impacts/hit.wav, at: end-0.3}
 ```
 
 The room drops under speech by itself, and the finished track is set to the

@@ -87,6 +87,15 @@ class Painter:
         self.vignette = cv2.merge([cv2.resize((shade * 255).astype(np.uint8), self.size, interpolation=cv2.INTER_LINEAR)] * 3) if v else None
         self.table = self._grade()
         self.ends: dict[str, float] = {}
+        self._layers = None
+
+    @property
+    def layers(self):
+        if self._layers is None:
+            from .overlays import Layers
+
+            self._layers = Layers(self.ep, self.size)
+        return self._layers
 
     # ── pictures ──────────────────────────────────────────────────────────────────────
 
@@ -270,6 +279,9 @@ class Painter:
             im = self.double(im, keyed(keys['double'], s, length))
         if 'eyes' in keys:
             im = self.eyes(im, keyed(keys['eyes'], s, length))
+        if part.over:
+            begun = cut.start - cut.offset
+            im = self.layers.draw(im, part, t - begun, self._part_end(cut) - begun, part.index)
         if not part.card and self.vignette is not None:
             im = cv2.multiply(im, self.vignette, scale=1 / 255)
         if part.into == 'whip' and cut.n == 0 and s < 0.2:

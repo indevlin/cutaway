@@ -105,3 +105,25 @@ def test_moves_change_the_framing():
 def test_mistakes_are_explained(studio, parts, says):
     with pytest.raises(SceneError, match=says):
         timeline(studio(parts))
+
+
+def test_times_can_count_from_the_end(studio):
+    ep = studio(
+        '  - name: a\n    view: ada\n    lines:\n      - ada: Hello there.\n      - sound: thump\n        at: end-0.5\n'
+        '    sounds:\n      - {name: whoosh, at: end}\n'
+        '  - name: b\n    view: bob\n    for: 4\n    lines:\n      - bob: Last word.\n        at: end-1.5\n'
+    )
+    tl = timeline(ep)
+    (a, a0, a1), (b, b0, b1) = tl.parts
+    thump, whoosh = sorted(tl.heard, key=lambda h: h.sound.name)
+    assert thump.start == pytest.approx(a1 - 0.5) and whoosh.start == pytest.approx(a1)
+    assert tl.spoken[1].start == pytest.approx(b0 + 2.5)
+
+
+@pytest.mark.parametrize('parts, says', [
+    ('  - name: a\n    view: ada\n    lines:\n      - ada: Hi.\n        at: end-1\n', 'needs the part to have for'),
+    ('  - name: a\n    view: ada\n    for: 2\n    sounds:\n      - {name: thump, at: soon}\n', 'is not a time'),
+])
+def test_times_from_the_end_are_explained(studio, parts, says):
+    with pytest.raises(SceneError, match=says):
+        timeline(studio(parts))

@@ -64,8 +64,8 @@ heading says what's in it, such as `hana (annoyed): Then whose is it?` for a lin
 - **Add** puts a new one at the end of a list; the arrows move one up or down, and the
   bin removes it.
 - Dropdowns start on **none** and list everything there is to choose: the scene's and
-  project's views, the cast, cards, card styles, sounds, pictures, effects, rooms and
-  moves. Where a name of your own can go, such as a sound file, it can be typed.
+  project's views, the cast, cards, card styles, sounds and sound files, clips,
+  pictures, effects, rooms and moves. Where a name of your own can go, such as a sound file, it can be typed.
 - A field left on **none** isn't written, so the project's setting or Cutaway's own
   is used.
 - The dropdown at the top of a part makes it **One view**, a **Conversation** or a

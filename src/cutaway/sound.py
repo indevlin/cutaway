@@ -372,9 +372,10 @@ def find(ep: Scene, name: str) -> np.ndarray:
     if name in SOUNDS:
         return SOUNDS[name]()
     if re.search(r'\.(wav|mp3|ogg|flac|m4a|opus)$', name, re.I):
-        if ep.file(name).is_file():
-            return load(ep.file(name))
-        raise SceneError(f'sound {name} is not in {ep.path.parent} or {ep.project_dir}')
+        path = ep.sound(name)
+        if path:
+            return load(path)
+        raise SceneError(f'sound {name} is not beside the scene, in its sounds/, or in {ep.project_dir.name}/global/sounds/')
     raise SceneError(f'no sound called {name!r}; there is {", ".join(sorted(SOUNDS))}, or give a file name')
 
 
@@ -457,9 +458,9 @@ def ducks(ep: Scene, tl: Timeline, n: int) -> np.ndarray:
 
 def track(ep: Scene, m, tl: Timeline, n: int) -> np.ndarray:
     '''One music track laid where it plays, looped or ending, faded in and out.'''
-    path = ep.file(m.file)
-    if not path.is_file():
-        raise SceneError(f'music {m.file} is not in {ep.path.parent} or {ep.project_dir}')
+    path = ep.sound(m.file)
+    if not path:
+        raise SceneError(f'music {m.file} is not beside the scene, in its sounds/, or in {ep.project_dir.name}/global/sounds/')
     x = load(path)[int(max(0.0, m.skip) * SR) :]
     a, b = span(m, tl)
     i, j = int(a * SR), min(n, int(b * SR))

@@ -31,17 +31,27 @@ def settle(u: float) -> float:
     return d / (1 - e)
 
 
+def when(value: Any, length: float) -> float:
+    '''Seconds from a time as written: a number, 'end', or 'end-0.5' before a length that ends there.'''
+    if isinstance(value, str):
+        text = value.strip().replace(' ', '')
+        if not text.startswith('end'):
+            try:
+                return float(text)
+            except ValueError:
+                raise SceneError(f'{value!r} is not a time (use seconds, or end-0.5)') from None
+        try:
+            return length + float(text[3:] or 0)
+        except ValueError:
+            raise SceneError(f'{value!r} is not a time (use seconds, or end-0.5)') from None
+    return float(value)
+
+
 def keyed(points: Any, t: float, length: float = 0.0) -> float:
     '''Eased value at ``t`` from [[time, value], ...]. A time may be 'end-0.5'.'''
     if not isinstance(points, list):
         return float(points)
-    pts = []
-    for when, value in points:
-        if isinstance(when, str):
-            if not when.startswith('end'):
-                raise SceneError(f'{when!r} is not a time (use seconds, or end-0.5)')
-            when = length + float(when[3:] or 0)
-        pts.append((float(when), float(value)))
+    pts = [(when(w, length), float(value)) for w, value in points]
     if t <= pts[0][0]:
         return pts[0][1]
     for (a, va), (b, vb) in zip(pts, pts[1:]):

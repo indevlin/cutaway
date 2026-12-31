@@ -13,7 +13,8 @@ from .sound import SOUNDS, find
 
 def problems(ep: Scene, tl: Timeline, name: str = '') -> list[str]:
     found = []
-    for check in (lambda: prepare(ep, tl), *(lambda n=h.sound.name: find(ep, n) if n not in SOUNDS else None for h in tl.heard)):
+    music = [lambda m=m: ep.sound(m.file) or (_ for _ in ()).throw(SceneError(f'music {m.file} is not beside the scene, in its sounds/, or in global/sounds/')) for m in ep.music]
+    for check in (lambda: prepare(ep, tl), *(lambda n=h.sound.name: find(ep, n) if n not in SOUNDS else None for h in tl.heard), *music):
         try:
             check()
         except SceneError as exc:

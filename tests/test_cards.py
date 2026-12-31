@@ -171,3 +171,13 @@ def test_a_new_project_works_as_it_is(tmp_path, monkeypatch):
     assert still(ep, timeline(ep), 2).max() > 150 and still(ep, timeline(ep), 7).max() > 150
     assert (ep.project_dir / 'global' / 'templates' / 'default' / 'scene.yaml').is_file()
     assert json.loads(json.dumps(ep.option('opening'))) == ['series', 'scene']
+
+
+def test_a_layer_can_start_or_end_from_the_cards_end(show):
+    assert main(['card', 'copy', 'plain', 'late']) == 0
+    mine = show.project_dir / 'global' / 'styles' / 'late.yaml'
+    mine.write_text('vars: {}\nlayers:\n  - {fill: "#000000"}\n  - {fill: "#ff0000", start: end-1}\n  - {fill: "#00ff00", end: end-2.5}\n')
+    ep = cardshop.card_scene(show.project_dir, 'x', cards_too={'x': {'style': 'late', 'for': 4}})
+    tl = timeline(ep)
+    colours = [tuple(int(v) for v in still(ep, tl, t)[90, 160]) for t in (1.0, 2.0, 3.5)]
+    assert colours[0][1] > 150 and max(colours[1]) < 10 and colours[2][2] > 150

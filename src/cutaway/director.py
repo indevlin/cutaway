@@ -12,6 +12,7 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 from typing import Callable, Optional
 
+from .camera import when
 from .model import Beat, Scene, SceneError, Line, Part, Sound, View
 
 PACE = {
@@ -61,6 +62,8 @@ class Cut:
     end: float
     view: Optional[View] = None
     n: int = 0
+    #: seconds from its part's start
+    offset: float = 0.0
 
     @property
     def length(self) -> float:
@@ -101,9 +104,13 @@ def timeline(ep: Scene, voice: Optional[VoiceTime] = None) -> Timeline:
         spoken: list[Spoken] = []
         beats: list[tuple[float, float, str]] = []
         previous = False
+        later: list[Sound] = []  # placed from the end, once it is known
         for item in part.items:
             if isinstance(item, Sound):
-                out.heard.append(Heard(item, start + item.at if item.at is not None else at))
+                if isinstance(item.at, str):
+                    later.append(item)
+                else:
+                    out.heard.append(Heard(item, start + item.at if item.at is not None else at))
                 continue
             if isinstance(item, Beat):
                 beats.append((at, at + item.length, item.view))
@@ -115,7 +122,9 @@ def timeline(ep: Scene, voice: Optional[VoiceTime] = None) -> Timeline:
             gap = item.gap if item.gap is not None else (p['gap'] if previous else 0.0)
             begin = at + gap
             if item.at is not None:
-                begin = max(start + item.at, spoken[-1].end if spoken else start)
+                if isinstance(item.at, str) and part.length is None:
+                    raise SceneError(f'part {part.name!r}: a line at {item.at} needs the part to have for: SECONDS, which is the end it counts from')
+                begin = max(start + when(item.at, float(part.length or 0)), spoken[-1].end if spoken else start)
             spoken.append(Spoken(item, begin, begin + length, begin + length + 0.2, found[0] if found else None))
             at, previous = begin + length, True
         for a, b in zip(spoken, spoken[1:]):
@@ -129,10 +138,15 @@ def timeline(ep: Scene, voice: Optional[VoiceTime] = None) -> Timeline:
         if end - start < 0.2:
             raise SceneError(f'part {part.name!r} has no length; give it lines, or for: SECONDS')
         end = round(end * fps) / fps
+        for item in later:
+            out.heard.append(Heard(item, max(start, start + when(item.at, end - start))))
         for s in spoken:
             s.caption_end = min(s.caption_end, end)
         if part.talk:
-            out.cuts += cover(ep, part, spoken, beats, start, end, p)
+            made = cover(ep, part, spoken, beats, start, end, p)
+            for c in made:
+                c.offset = round(c.start - start, 6)
+            out.cuts += made
         else:
             out.cuts.append(Cut(part, start, end, part.view))
         out.spoken += spoken
@@ -237,7 +251,7 @@ def fingerprint(value) -> str:
 
 
 def describe(cut: Cut) -> dict:
-    return {'view': asdict(cut.view) if cut.view else None, 'length': round(cut.length, 4), 'part': {**asdict(cut.part), 'items': None, 'index': 0}}
+    return {'view': asdict(cut.view) if cut.view else None, 'length': round(cut.length, 4), 'offset': round(cut.offset, 4), 'part': {**asdict(cut.part), 'items': None, 'index': 0}}
 
 
 def clock(t: float) -> str:

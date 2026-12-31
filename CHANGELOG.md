@@ -4,6 +4,21 @@ Last updated: 20261221
 
 ---
 
+## Unreleased
+
+### Added: over
+- A part's `over` lays video clips, pictures and effects on top of its picture: sparks, a flare, a warning sign, smoke. Each has `at`, `for`, `blend` (`normal`, `screen`, `add`, `multiply`), `opacity`, `box`, `fade`, `loop`, `skip` and `speed`. A WebM, MOV, GIF or PNG keeps its see-through parts.
+- Effects drawn by Cutaway, with no file: `flash`, `grain`, `glitch`, `scanlines` and `tint`, with `amount` and `color`.
+- Clips are found beside the scene, in its `clips/`, or in the project's `global/clips/`. The window has a list of layers for each part.
+
+### Added: times from the end
+- `at: end-0.5` works for sounds, and for lines in a part with `for`; so do `start` and `end` on a card's layers. Before, a sound at `end-0.5` stopped `cutaway plan` with a Python error.
+
+### Added: sound files
+- Sound files and music are found in the scene's `sounds/` and the project's `global/sounds/`, in folders too: `global/sounds/impacts/hit.wav` is `impacts/hit.wav`. Before, the window listed files in a project's `sounds/` that a film then couldn't find.
+- `cutaway list` shows the project's sound files and clips, and a scene's own with `cutaway list SCENE`. The window offers them in its dropdowns.
+- `cutaway check` says when music is missing.
+
 ## Released in 20261221
 
 ### Changed: the Sponsor button

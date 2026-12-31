@@ -46,7 +46,7 @@ folder.
 | nothing, or `gui [SCENE]` | [the window](window.md) |
 | `tui` | [the terminal interface](terminal.md) |
 | `help [PAGE or WORDS]` | this documentation |
-| `list` | the moves, effects, rooms and sounds there are |
+| `list [SCENE] [--project NAME]` | the moves, effects, layers, rooms and sounds there are, and the project's sound files and clips: the scene's own too, with SCENE |
 | `doctor` | checks the config, ffmpeg, the GPU and the voice environment |
 
 `voice`, `card`, `character` and `template` commands use the project you're in, or
@@ -93,6 +93,8 @@ ROOT/
       characters/NAME/     character.yaml, shots/, looks/
       voices/NAME/         this project's voices; they come before shared ones
       shots/               pictures
+      sounds/              sound effects and music, in folders if you like
+      clips/               video clips and pictures to lay over shots
       styles/              card styles of its own
       templates/default/   what a new scene starts from
       cards/               frozen cards

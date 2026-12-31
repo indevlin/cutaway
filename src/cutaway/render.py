@@ -13,12 +13,12 @@ from typing import Callable, Optional
 
 import cv2
 
-from . import cards, cutout, sound
+from . import cards, cutout, overlays, sound
 from .director import Cut, Timeline, describe, fingerprint, subtitles, timeline, transcript, webvtt
 from .model import Scene, SceneError
 from .picture import Painter
 
-CODE = ('camera.py', 'cutout.py', 'picture.py', 'render.py', 'sign.py', 'cards.py')
+CODE = ('camera.py', 'cutout.py', 'picture.py', 'render.py', 'sign.py', 'cards.py', 'overlays.py')
 
 _painter: Optional[Painter] = None
 
@@ -47,6 +47,9 @@ def encode(job: tuple[Cut, list, str, int, str]) -> str:
         proc.stdin.close()
     except BrokenPipeError:
         pass
+    finally:
+        if p._layers is not None:
+            p._layers.close()
     error = proc.stderr.read().decode(errors='replace')
     if proc.wait():
         tmp.unlink(missing_ok=True)
@@ -73,6 +76,7 @@ def sources(ep: Scene, cut: Cut) -> list[str]:
         files += [clip] if clip else cards.files(ep, cut.part.card)
     if ep.captions == 'burn':
         files.append(cards.font(ep, 'captions' if ep.option('fonts.captions') else 'plain'))
+    files += overlays.files(ep, [cut.part])
     return [digest(f) for f in files]
 
 
@@ -98,6 +102,7 @@ def prepare(ep: Scene, tl: Timeline) -> None:
             cards.files(ep, name)
             views += cards.views(ep, name)
     cut_out(ep, views)
+    overlays.files(ep, [c.part for c in tl.cuts])
 
 
 def prepare_card(ep: Scene, name: str) -> None:
@@ -174,7 +179,11 @@ def still(ep: Scene, tl: Timeline, when: float, captions: Optional[bool] = None,
     p = Painter(ep, scale, captions)
     p.ends = {s.name: b for s, _, b in tl.parts}
     cut = next((c for c in tl.cuts if c.start <= when < c.end), tl.cuts[-1])
-    return p.frame(cut, min(when, cut.end - 1 / ep.fps), captions_in(tl, cut))
+    try:
+        return p.frame(cut, min(when, cut.end - 1 / ep.fps), captions_in(tl, cut))
+    finally:
+        if p._layers is not None:
+            p._layers.close()
 
 
 def storyboard(ep: Scene, tl: Timeline, out: Path, columns: int = 4) -> Path:
@@ -192,6 +201,8 @@ def storyboard(ep: Scene, tl: Timeline, out: Path, columns: int = 4) -> Path:
         label = f'{int(c.start // 60)}:{c.start % 60:04.1f}  {c.length:.1f}s  {c.part.name}' + (f' / {c.view.name}' if c.part.talk else '')
         cv2.putText(bar, label, (8, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (235, 235, 235), 1, cv2.LINE_AA)
         tiles.append(np.vstack([bar, im]))
+    if p._layers is not None:
+        p._layers.close()
     blank = np.full((h + 34, w, 3), 24, np.uint8)
     tiles += [blank] * (-len(tiles) % columns)
     sheet = np.vstack([np.hstack(tiles[i : i + columns]) for i in range(0, len(tiles), columns)])

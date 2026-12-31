@@ -69,7 +69,7 @@ through a whole one.
   voices/                         voices any project can use
   projects/PROJECT/
     project.yaml
-    global/                       characters/  voices/  shots/  styles/  templates/
+    global/                       characters/  voices/  shots/  sounds/  clips/  styles/  templates/
     resources/                    fonts/  art/  docs/
     scenes/SCENE/
       scene.yaml  shots/  lines/

@@ -203,14 +203,22 @@ class Card:
         except (TypeError, ValueError):
             raise SceneError(f'card {self.name!r}: {key} is {layer[key]!r}, not a number') from None
 
+    def moment(self, layer: dict, key: str, default: float, length: float) -> float:
+        from .camera import when
+
+        try:
+            return when(layer.get(key, default), length)
+        except SceneError:
+            raise SceneError(f'card {self.name!r}: {key} is {layer[key]!r}, not a time; use seconds, or end-0.5') from None
+
     def frame(self, s: float, length: float) -> np.ndarray:
         from .picture import dim
 
         w, h = self.size
         im = np.zeros((h, w, 3), np.uint8)
         for n, layer in enumerate(self.layers):
-            start, end = self.number(layer, 'start', 0), layer.get('end')
-            if s < start or (end is not None and s >= float(end)):
+            start, end = self.moment(layer, 'start', 0, length), layer.get('end')
+            if s < start or (end is not None and s >= self.moment(layer, 'end', length, length)):
                 continue
             im = getattr(self, f'draw_{kind(layer)}')(n, layer, im, s - start, length - start)
         a, b = self.fade

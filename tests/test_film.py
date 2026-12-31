@@ -367,3 +367,83 @@ def test_music_lies_under_its_parts_and_sinks_under_a_voice(studio, tmp_path):
     ep.path.write_text(text + 'music:\n  - {file: theme.wav, start: nowhere}\n')
     with pytest.raises(SceneError, match='no part has that name'):
         load(ep.path)
+
+
+def _clip(path, colour, alpha=False):
+    '''A one-second clip of a square, see-through around it when alpha.'''
+    import subprocess
+
+    if alpha:
+        src = f"color={colour}:s=64x64:d=1:r=10,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(between(X,16,48)*between(Y,16,48),255,0)'"
+        codec = ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p']
+    else:
+        src = f'color={colour}:s=64x64:d=1:r=10'
+        codec = ['-pix_fmt', 'yuv420p']
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', src, *codec, str(path)], check=True)
+
+
+def test_over_lays_clips_pictures_and_effects(studio, tmp_path):
+    from cutaway import overlays
+
+    ep = studio('  - {name: a, view: ada, for: 2, room: none}\n')
+    clips = ep.project_dir / 'global' / 'clips'
+    clips.mkdir(parents=True)
+    _clip(clips / 'red.mp4', 'red')
+    _clip(ep.path.parent / 'green.webm', 'lime', alpha=True)
+    pic = np.zeros((40, 40, 4), np.uint8)
+    pic[10:30, 10:30] = (255, 0, 0, 255)
+    cv2.imwrite(str(clips / 'blue.png'), pic)
+    plain = still(ep, timeline(ep), 0.5)
+
+    def drawn(over):
+        ep2 = studio(f'  - name: a\n    view: ada\n    for: 2\n    room: none\n    over:\n{over}')
+        return ep2, timeline(ep2)
+
+    ep2, tl = drawn('      - {file: red.mp4, at: 0.2, box: [0, 0, 50, 100]}\n')
+    im = still(ep2, tl, 0.5)
+    assert im[90, 40, 2] > 200 and im[90, 40, 1] < 60 and np.allclose(im[:, 200:], plain[:, 200:], atol=2)
+    assert np.allclose(still(ep2, tl, 0.1), still(ep, timeline(ep), 0.1), atol=2), 'it starts at 0.2'
+    assert np.allclose(still(ep2, tl, 1.5), still(ep, timeline(ep), 1.5), atol=2), 'a clip ends when it runs out'
+    ep2, tl = drawn('      - {file: red.mp4, loop: true}\n')
+    assert still(ep2, tl, 1.5)[90, 160, 2] > 200, 'or loops to the part\'s end'
+
+    ep2, tl = drawn('      - {file: green.webm, box: [0, 0, 100, 100]}\n')
+    im = still(ep2, tl, 0.5)
+    assert im[90, 160, 1] > 180 and np.allclose(im[5, 5], plain[5, 5], atol=12), 'a WebM keeps its see-through parts'
+    ep2, tl = drawn('      - {file: blue.png, at: end-0.5, box: [0, 0, 100, 100]}\n')
+    assert still(ep2, tl, 1.0)[60, 100, 0] < 200 and still(ep2, tl, 1.7)[60, 100, 0] > 200
+
+    for name in overlays.KINDS:
+        ep2, tl = drawn(f'      - {{effect: {name}, amount: 1, for: 2}}\n')
+        assert not np.allclose(still(ep2, tl, 0.3).astype(int), plain.astype(int), atol=1), name
+    ep2, tl = drawn('      - {effect: flash, at: 1}\n')
+    assert still(ep2, tl, 1.03).mean() > plain.mean() + 40 and abs(still(ep2, tl, 1.6).mean() - plain.mean()) < 2
+
+    out = render(ep2, tl, tmp_path / 'out' / 'over.mp4', draft=True, log=lambda s: None, workers=1)
+    assert out.is_file()
+
+    for over, says in (('      - {file: none.mp4}\n', 'is not beside the scene'), ('      - {effect: sparkle}\n', 'no effect called'),
+                       ('      - {file: red.mp4, blend: lighten}\n', 'blend is'), ('      - {file: red.mp4, effect: grain}\n', 'not both'),
+                       ('      - {file: red.mp4, size: 3}\n', 'unknown size')):
+        with pytest.raises(SceneError, match=says):
+            ep3, tl3 = drawn(over)
+            still(ep3, tl3, 0.5)
+
+
+def test_sound_files_are_found_and_listed(studio):
+    from cutaway import layout
+
+    ep = studio('  - name: a\n    view: ada\n    for: 2\n    sounds:\n      - {name: impacts/hit.wav, at: end-0.5}\n      - {name: door.wav, at: 0.1}\n')
+    sounds = ep.project_dir / 'global' / 'sounds'
+    (sounds / 'impacts').mkdir(parents=True)
+    sound.save(sounds / 'impacts' / 'hit.wav', 0.3 * sound.sine(90, 0.3))
+    (ep.path.parent / 'sounds').mkdir()
+    sound.save(ep.path.parent / 'sounds' / 'door.wav', 0.3 * sound.sine(300, 0.2))
+    tl = timeline(ep)
+    x = sound.mix(ep, tl)[:, 0]
+    assert abs(x[int(1.6 * sound.SR):int(1.7 * sound.SR)]).max() > 0.01
+    assert layout.listed(ep.project_dir, ep.path.parent, 'sounds') == ['door.wav', 'impacts/hit.wav']
+    assert layout.listed(ep.project_dir, None, 'sounds') == ['impacts/hit.wav']
+    from cutaway.forms import Known
+
+    assert 'impacts/hit.wav' in Known(ep.project_dir, ep.path.parent).options('sounds')

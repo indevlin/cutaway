@@ -47,6 +47,11 @@ class Number(Node):
 
 
 @dataclass
+class Moment(Value):
+    """Seconds, or end and end-0.5 for that long before the end."""
+
+
+@dataclass
 class Choice(Node):
     """A dropdown. options is a tuple, or the name of a list the window knows (views, cast, cards…)."""
 
@@ -356,7 +361,7 @@ SOUND_ITEM = Group(
     'Sound',
     fields=(
         ('name', Choice('Sound', 'A built-in sound or an audio file', options='sounds', free=True)),
-        ('at', Number('At', 'Seconds into the part')),
+        ('at', Moment('At', 'Seconds into the part, or end-0.5 for half a second before its end')),
         ('gain', Number('Gain', '1 is as it is')),
         ('pan', Number('Pan', '-1 left to 1 right')),
     ),
@@ -364,6 +369,45 @@ SOUND_ITEM = Group(
     convert=(lambda v: {'name': v} if isinstance(v, str) else (v or {}), lambda v: v),
 )
 SOUNDS = Items('Sounds', item=SOUND_ITEM, add='Add a sound', summary=sound_summary, new=lambda so_far: {'name': '', 'at': 0})
+
+
+def over_summary(value: Any, n: int) -> str:
+    if isinstance(value, str):
+        return clip(value)
+    if not isinstance(value, dict):
+        return f'Over {n + 1}'
+    return clip(str(value.get('file') or value.get('effect') or f'Over {n + 1}')) + (f' at {value["at"]} s' if 'at' in value else '')
+
+
+OVER_ITEM = Group(
+    'Over',
+    fields=(
+        ('file', Choice('Clip', 'A video clip or picture: beside the scene, in its clips/, or in global/clips/', options='clips', free=True)),
+        ('effect', Choice('Or an effect', 'Drawn by Cutaway, in place of a clip', options='overs')),
+        ('at', Moment('At', 'Seconds into the part, or end-0.5 for half a second before its end')),
+        ('for', Moment('For', "Seconds; without it, a clip's own length, a flash's half second, else to the part's end")),
+        ('blend', Choice('Blend', 'screen or add for a clip shot on black: sparks, flares, smoke', options=('normal', 'screen', 'add', 'multiply'))),
+        ('opacity', Value('Opacity', '0 to 1, or [[time, value], …]')),
+        ('box', Value('Box', '[left, top, width, height] in percent; none is the whole frame')),
+        ('fade', Number('Fade', 'Seconds in and out')),
+        ('loop', Flag('Loop', 'Plays again from the start until it ends')),
+        ('skip', Number('Skip', 'Seconds into the clip it starts from')),
+        ('speed', Number('Speed', '1 is as it was made')),
+        ('color', Text('Colour', '#rrggbb or a name from palette: flash and tint')),
+        ('amount', Value('Amount', 'How strong an effect is: 0 to 1, or [[time, value], …]')),
+    ),
+    summary=over_summary,
+    convert=(lambda v: ({'effect': v} if v in _overs() else {'file': v}) if isinstance(v, str) else (v or {}), lambda v: v),
+)
+
+
+def _overs() -> list[str]:
+    from .overlays import KINDS
+
+    return list(KINDS)
+
+
+OVERS = Items('Over', 'Clips, pictures and effects laid over the picture', item=OVER_ITEM, add='Add a layer', summary=over_summary, new=lambda so_far: {'effect': 'flash', 'at': 0})
 MUSIC_ITEM = Group(
     'Track',
     fields=(
@@ -425,7 +469,7 @@ LINE = Variant(
                     ('text', Text('Words', 'What the caption shows', long=True)),
                     ('say', Text('Say', 'Spoken differently from the caption, or a recording in lines/')),
                     ('take', Number('Take', 'Another reading of the same words', whole=True)),
-                    ('at', Number('At', 'Seconds into the part')),
+                    ('at', Moment('At', 'Seconds into the part, or end-0.5 for half a second before its end')),
                     ('gap', Number('Gap', 'Seconds of silence before it')),
                     ('for', Number('Lasts', 'Seconds, when it has no voice')),
                     ('view', Choice('Cut to', 'In a conversation, the view for this line', options='views')),
@@ -511,6 +555,7 @@ def part_fields(kind: str) -> tuple:
         ('in', WAYS_IN),
         ('out', WAYS_OUT),
         ('effect', Choice('Effect', options='effects')),
+        ('over', OVERS),
         ('room', Choice('Room', 'The background sound', options='rooms')),
         ('level', Curve('Room level', CURVE_HINT)),
         ('muffle', Curve('Muffle', CURVE_HINT)),
@@ -875,7 +920,6 @@ def ordered(written: list, schema_keys: list, values: dict) -> dict:
 
 # ── what the dropdowns offer ────────────────────────────────────────────────────────────
 
-AUDIO = ('.wav', '.ogg', '.mp3', '.flac', '.m4a', '.opus')
 
 
 class Known:
@@ -918,15 +962,18 @@ class Known:
     def _files(self, kind: str) -> list[str]:
         if kind in self._cache:
             return self._cache[kind]
-        from .layout import place
+        from .layout import listed, place
         from .model import IMAGES
 
-        exts = IMAGES if kind == 'shots' else AUDIO
+        if kind in ('sounds', 'clips'):
+            self._cache[kind] = listed(self.project, self.scene, kind)
+            return self._cache[kind]
+        exts = IMAGES
         folders = []
         if self.scene:
-            folders += [self.scene, self.scene / 'shots', self.scene / 'sounds']
+            folders += [self.scene, self.scene / 'shots']
         if self.project:
-            folders += [self.project, place(self.project, 'shots'), self.project / 'sounds']
+            folders += [self.project, place(self.project, 'shots')]
             if kind == 'shots':
                 for who in self.characters():
                     d = place(self.project, 'characters') / who
@@ -1002,6 +1049,12 @@ class Known:
             return self._files('shots')
         if name == 'audio':
             return self._files('sounds')
+        if name == 'clips':
+            return self._files('clips')
+        if name == 'overs':
+            from .overlays import KINDS
+
+            return list(KINDS)
         if name == 'parts':
             return [str(x.get('name')) for x in s.get('parts') or [] if isinstance(x, dict) and x.get('name')]
         if name == 'looks':
