@@ -284,3 +284,5 @@ that, but the rules change, so read the question when you upload.
   `cutaway voice stop` and try again.
 - **A warning about flash-attn**: ignore it. It's an optional speed-up.
 - **Start again**: delete `~/.local/share/cutaway/voice` and rerun the script.
+  After an update to `scripts/*-requirements.txt`, delete `voice-voxcpm` and `voice-chatterbox` beside it too,
+  and rerun with `--all --no-models`: the models stay where they are.

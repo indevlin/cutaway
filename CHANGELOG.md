@@ -1,10 +1,10 @@
 # cutaway CHANGELOG
 
-Last updated: 20261231
+Last updated: 20261221
 
 ---
 
-## Released in 20261231
+## Unreleased
 
 ### Added: over
 - A part's `over` lays video clips, pictures and effects on top of its picture: sparks, a flare, a warning sign, smoke. Each has `at`, `for`, `blend` (`normal`, `screen`, `add`, `multiply`), `opacity`, `box`, `fade`, `loop`, `skip` and `speed`. A WebM, MOV, GIF or PNG keeps its see-through parts.
@@ -18,6 +18,14 @@ Last updated: 20261231
 - Sound files and music are found in the scene's `sounds/` and the project's `global/sounds/`, in folders too: `global/sounds/impacts/hit.wav` is `impacts/hit.wav`. Before, the window listed files in a project's `sounds/` that a film then couldn't find.
 - `cutaway list` shows the project's sound files and clips, and a scene's own with `cutaway list SCENE`. The window offers them in its dropdowns.
 - `cutaway check` says when music is missing.
+
+### Fixed
+- Chatterbox stopped with "'NoneType' object is not callable" as it loaded: its watermarker needs `pkg_resources`, which setuptools no longer has. The voice worker now stands in for it.
+
+### Security
+- The voice environments move to torch 2.15, Pillow 13 and setuptools 84; Chatterbox's to transformers 5.27 and diffusers 0.44, and VoxCPM's to datasets 5.2. Lines marked `# override` in `scripts/*-requirements.txt` are newer than the model packages ask for, and `install-voices.sh` installs them anyway.
+- gradio, and the web server it brings, is left out of the voice environments (`scripts/voice-excludes.txt`): only the models' demos use it.
+- Pillow 13 or later is required.
 
 ## Released in 20261221
 

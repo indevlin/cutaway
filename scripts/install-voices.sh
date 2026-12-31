@@ -36,9 +36,14 @@ HF_HOME=$("$CUTAWAY" config get models)
 export HF_HOME UV_HTTP_TIMEOUT=600
 
 # environment FOLDER REQUIREMENTS
+# Lines marked '# override' win over what the model packages ask for; voice-excludes.txt is left out.
 environment() {
     [ -x "$1/bin/python" ] || uv venv --python 3.12 "$1"
-    uv pip install --python "$1/bin/python" -r "$ROOT/scripts/$2"
+    local over
+    over=$(mktemp)
+    grep '# override' "$ROOT/scripts/$2" | sed 's/ *#.*//' > "$over" || true
+    uv pip install --python "$1/bin/python" -r "$ROOT/scripts/$2" --override "$over" --excludes "$ROOT/scripts/voice-excludes.txt"
+    rm -f "$over"
 }
 
 # The recordings are read, compared and spoken from by this one.

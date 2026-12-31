@@ -209,9 +209,23 @@ CHATTERBOX_LANGUAGES = {
 }
 
 
+def resources():
+    '''Stands in for pkg_resources, gone from setuptools 81: the watermarker finds its model with it.'''
+    try:
+        import pkg_resources  # noqa: F401
+    except ImportError:
+        import types
+
+        def resource_filename(package, name):
+            return os.path.join(os.path.dirname(importlib.import_module(package).__file__), name)
+
+        sys.modules['pkg_resources'] = types.SimpleNamespace(resource_filename=resource_filename)
+
+
 def clone_chatterbox(jobs, size, torch, sf):
     '''The same as clone, with Chatterbox. A job's act (0.25 to 2, else 0.5) is how much it acts;
     English uses the English model, other languages the multilingual one.'''
+    resources()
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     if device == 'cpu':
         say('no CUDA device: running on the CPU, which is slow')
